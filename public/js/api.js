@@ -29,3 +29,10 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) throw new ApiError(data?.error || `Ошибка сервера (${res.status})`, res.status, data);
   return data;
 }
+
+let configPromise = null;
+/** /api/config, cached for the session (models, capabilities, limits). */
+export function getConfig(refresh = false) {
+  if (refresh || !configPromise) configPromise = api('/config').catch((e) => { configPromise = null; throw e; });
+  return configPromise;
+}

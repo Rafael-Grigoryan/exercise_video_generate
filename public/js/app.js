@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { $, $$, toast } from './ui.js';
 import { queue } from './queue.js';
 import { resumeKeyframes } from './lib/keyframe-runner.js';
+import { resumeJobs } from './lib/job-runner.js';
 
 const routes = [
   { re: /^#\/exercises$/, view: 'exercises', nav: 'exercises' },
@@ -11,6 +12,8 @@ const routes = [
   { re: /^#\/presets$/, view: 'presets', nav: 'presets' },
   { re: /^#\/presets\/(\d+)$/, view: 'presets', nav: 'presets', params: ['id'] },
   { re: /^#\/keyframes$/, view: 'keyframes', nav: 'keyframes' },
+  { re: /^#\/generate$/, view: 'generate', nav: 'generate' },
+  { re: /^#\/queue$/, view: 'queue', nav: 'queue' },
 ];
 
 let resumed = false;
@@ -18,6 +21,7 @@ function onAuthenticated() {
   if (resumed) return;
   resumed = true;
   resumeKeyframes();
+  resumeJobs();
 }
 
 // Queue indicator in the top bar
@@ -58,6 +62,7 @@ async function navigate() {
 
   $('#topbar').classList.remove('hidden');
   $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r.nav));
+  $('#nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 
   cleanup?.();
   cleanup = null;

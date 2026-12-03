@@ -7,7 +7,7 @@ const STALE_MS = 6 * 60 * 1000;
 const ANGLE = { front: 'спереди', side: 'сбоку' };
 
 /** Fires 'keyframe' events on window with the updated keyframe row. */
-function publish(keyframe) {
+export function publish(keyframe) {
   window.dispatchEvent(new CustomEvent('keyframe', { detail: keyframe }));
 }
 

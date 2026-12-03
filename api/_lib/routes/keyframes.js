@@ -7,6 +7,7 @@ import { assertBudget } from '../spend.js';
 import { getPresetVersion } from '../presets.js';
 import { buildPrompts } from '../prompt-builder.js';
 import { generateImage } from '../providers/gemini-image.js';
+import { jobsOnKeyframeApproved, syncWaitingJobs } from '../jobs.js';
 import { ANGLES, ASPECT_RATIOS, estimateKeyframeCost, getImageModel, keyframeDefaults } from '../../../models.config.js';
 
 const KF_SELECT = `SELECT k.*, e.name AS exercise_name, e.slug AS exercise_slug
@@ -66,6 +67,7 @@ function approveStatements(kf) {
        WHERE exercise_id = $1 AND angle = $2 AND aspect_ratio = $3 AND status = 'approved' AND id <> $4`,
     [kf.exercise_id, kf.angle, kf.aspect_ratio, kf.id]],
     [`UPDATE keyframes SET status = 'approved' WHERE id = $1`, [kf.id]],
+    jobsOnKeyframeApproved(kf),
   ];
 }
 
@@ -167,6 +169,7 @@ route('POST', '/keyframes/:id/generate', async ({ params, body }) => {
       `UPDATE keyframes SET image_url = $2, status = 'review', finished_at = now(), gen_time_ms = $3, params = $4
         WHERE id = $1 RETURNING id`, [id, blob.url, Date.now() - t0, JSON.stringify(meta)]);
     kf = await getKeyframe(id);
+    await syncWaitingJobs(kf, 'keyframe_review');
     if (autoApprove) {
       await transaction(approveStatements(kf));
       kf = await getKeyframe(id);
@@ -194,6 +197,7 @@ route('POST', '/keyframes/:id/regenerate', async ({ params, body }) => {
       kf.image_model || keyframeDefaults.model, kf.aspect_ratio, kf.est_cost_usd,
       JSON.stringify({ imageSize: kf.params?.imageSize || keyframeDefaults.imageSize, refinement: extra })]);
   if (['review', 'failed'].includes(kf.status)) await one(`UPDATE keyframes SET status = 'rejected' WHERE id = $1 RETURNING id`, [kf.id]);
+  await syncWaitingJobs(kf, 'keyframe');
   return { keyframe: await getKeyframe(row.id) };
 });
 

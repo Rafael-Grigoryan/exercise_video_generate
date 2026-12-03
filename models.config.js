@@ -2,7 +2,7 @@
 // Adding a video model = adapter (if the provider is new) + one entry in `videoModels` (stage 3–4).
 
 export const ASPECT_RATIOS = ['9:16', '1:1', '4:5', '16:9', '3:4'];
-export const RESOLUTIONS = ['480p', '720p', '1080p'];
+export const RESOLUTIONS = ['360p', '480p', '720p', '1080p', '4k'];
 export const ANGLES = ['front', 'side'];
 
 /** Keyframe (start frame) image models — Gemini Interactions API. */
@@ -26,7 +26,38 @@ export const keyframeDefaults = {
   maxExerciseImages: 4,
 };
 
-export const videoModels = []; // stage 3
+/**
+ * Video models. `adapter` = file in api/_lib/providers, `queue` = concurrency group in the browser queue.
+ * capabilities: durations {min,max | values, maxWithLastFrame}, aspectRatios, resolutions, supportsLastFrame,
+ * supportsNativeEdit, supportsNoAudio, supportsNegativePrompt, pricePerSecondUsd (number or by resolution).
+ */
+export const videoModels = [
+  {
+    id: 'gemini-omni-1.2-flash', // docs: aistudio.google.com/docs/omni
+    label: 'Gemini Omni Flash 1.2',
+    fileSlug: 'omni-1.2',
+    adapter: 'gemini-omni',
+    queue: 'gemini-omni',
+    capabilities: {
+      modes: ['t2v', 'i2v', 'edit'],
+      durations: { min: 3, max: 15, maxWithLastFrame: 10 }, // first+last frame: 3–10 s
+      aspectRatios: ['9:16', '16:9'],
+      resolutions: ['360p', '720p', '1080p', '4k'],
+      supportsLastFrame: true,
+      supportsNativeEdit: true, // Interactions API: previous_interaction_id
+      supportsNoAudio: false, // always generates native audio
+      supportsNegativePrompt: false, // negatives go into the prompt text
+      maxRefImages: 6,
+      // $12 / 1M output video tokens: 1,931 tok/s @360p, 5,792 @720p, 8,688 @1080p, 17,376 @4K
+      pricePerSecondUsd: { '360p': 0.023, '720p': 0.07, '1080p': 0.104, '4k': 0.209 },
+      fixedPriceUsd: 0.003, // input image/text tokens
+    },
+  },
+];
+
+export function getVideoModel(id) {
+  return videoModels.find((m) => m.id === id) || null;
+}
 
 export function getImageModel(id = keyframeDefaults.model) {
   return imageModels.find((m) => m.id === id) || imageModels[0];

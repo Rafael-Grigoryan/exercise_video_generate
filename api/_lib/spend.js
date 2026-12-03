@@ -10,8 +10,7 @@ export function dailyLimitUsd() {
 export async function spentLast24h() {
   const row = await one(`
     SELECT
-      COALESCE((SELECT sum(est_cost_usd) FROM jobs
-                 WHERE created_at > now() - interval '24 hours' AND status NOT IN ('queued', 'canceled')), 0)
+      COALESCE((SELECT sum(est_cost_usd) FROM jobs WHERE submitted_at > now() - interval '24 hours'), 0)
     + COALESCE((SELECT sum(est_cost_usd) FROM keyframes
                  WHERE COALESCE(started_at, created_at) > now() - interval '24 hours'
                    AND status NOT IN ('pending')), 0) AS spent`);

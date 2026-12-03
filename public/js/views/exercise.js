@@ -1,9 +1,10 @@
 // Exercise card: manual editing, back-issue restrictions, prompt refinement, images.
 import { api } from '../api.js';
-import { $, $$, confirmDialog, html, humanizeMuscle, toast } from '../ui.js';
+import { $, $$, confirmDialog, html, humanizeMuscle, store, toast } from '../ui.js';
 import { isImageFile } from '../lib/match.js';
 import { runPool, uploadExerciseImage, uploadImage } from '../lib/upload.js';
 import { mountPromptPreview } from '../lib/prompt-preview.js';
+import { bindPlayers, playerHtml } from '../lib/player.js';
 
 const LEVELS = ['low', 'medium', 'high'];
 
@@ -11,6 +12,7 @@ export async function render(root, { id }) {
   let [{ exercise: ex, images }, { presets }, { keyframes }, config] = await Promise.all([
     api(`/exercises/${id}`), api('/presets'), api(`/keyframes?exercise_id=${id}`), api('/config'),
   ]);
+  let { jobs } = await api(`/jobs?exercise_id=${id}&limit=100`);
   let restrictions = structuredClone(ex.back_issue_restrictions || []);
 
   root.innerHTML = String(html`
@@ -88,6 +90,11 @@ export async function render(root, { id }) {
             <button class="btn-sm" id="own-btn">⤒ Загрузить</button>
             <input type="file" id="own-file" accept="image/jpeg,image/png,image/webp" hidden>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Видео</h2><span class="spacer"></span><a class="btn btn-sm btn-primary" href="#/generate" id="gen-btn">Сгенерировать видео</a></div>
+          <div id="videos"></div>
         </div>
 
         <div class="card">
@@ -305,7 +312,33 @@ export async function render(root, { id }) {
   drawRaw(ex);
   drawKeyframes();
 
+  // Videos generated for this exercise
+  const JOB_STATUS = { queued: 'в очереди', keyframe: 'ждёт кадр', keyframe_review: 'проверка кадра', submitted: 'отправлено', processing: 'генерация', done: 'готово', failed: 'ошибка', canceled: 'отменено' };
+  const modelLabel = (mid) => config.videoModels.find((m) => m.id === mid)?.label || mid;
+  const drawVideos = () => {
+    const done = jobs.filter((j) => j.status === 'done' && j.video_url);
+    const other = jobs.filter((j) => j.status !== 'done' && j.status !== 'canceled');
+    $('#videos', root).innerHTML = jobs.length ? String(html`
+      ${done.length ? html`<div class="video-grid">${done.map((j) => html`
+        <div class="video-card">${playerHtml(j, { models: config.videoModels, compact: true })}
+          <div class="small">${j.angle === 'front' ? 'спереди' : 'сбоку'} · ${modelLabel(j.model_id)}</div>
+          <div class="small muted">${j.params.resolution} · ${j.params.aspectRatio} · ${j.params.duration} с · пачка #${j.batch_id}</div>
+        </div>`)}</div>` : ''}
+      ${other.length ? html`<div class="small" style="margin-top:8px">${other.map((j) => html`<div>${j.angle === 'front' ? 'спереди' : 'сбоку'} · ${modelLabel(j.model_id)} — <span class="${j.status === 'failed' ? 'err-text' : 'muted'}">${JOB_STATUS[j.status]}${j.error ? `: ${j.error}` : ''}</span></div>`)}</div>` : ''}`)
+      : '<div class="muted small">Видео пока нет.</div>';
+  };
+  drawVideos();
+  bindPlayers($('#videos', root));
+  $('#gen-btn', root).addEventListener('click', () => store.set('gen.exercise', ex.id));
+  const onJob = async (e) => {
+    if (e.detail.exercise_id !== ex.id) return;
+    ({ jobs } = await api(`/jobs?exercise_id=${id}&limit=100`));
+    drawVideos();
+  };
+  window.addEventListener('job', onJob);
+
   return () => {
+    window.removeEventListener('job', onJob);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('beforeunload', onUnload);
   };

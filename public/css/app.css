@@ -172,6 +172,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 @media (max-width: 680px) {
   main { padding: 16px 12px 80px; }
   .topbar { padding: 8px 12px; gap: 10px; }
+  .nav a { padding: 6px 8px; }
+  .nav { mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); }
   .brand-full { display: none; }
   .table td:has(> .dash) { display: none; }
   .table thead { display: none; }
@@ -227,3 +229,32 @@ dialog.wide { max-width: min(1000px, calc(100vw - 24px)); }
 .history img.current { border-color: var(--accent); }
 @media (max-width: 760px) { .lightbox { grid-template-columns: 1fr; } }
 .kf-img .badge { background: rgba(10, 12, 18, .82); backdrop-filter: blur(4px); }
+
+/* Player */
+.player { background: #000; border-radius: 10px; overflow: hidden; position: relative; }
+.player video { width: 100%; display: block; max-height: 70vh; background: #000; }
+.player.compact video { max-height: 360px; }
+.player-bar { display: flex; gap: 6px; padding: 6px; background: var(--bg-2); }
+.player.empty { background: var(--bg); padding: 30px; text-align: center; }
+
+/* Generate & queue */
+.adjustments { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(245, 183, 79, .08); border: 1px solid rgba(245, 183, 79, .3); color: var(--warn); }
+.adjustments div + div { margin-top: 4px; }
+.model-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; }
+.model-option + .model-option { margin-top: 8px; }
+.model-option small { color: var(--muted); display: block; }
+.estimate { font-size: 15px; }
+.estimate strong { color: var(--text); }
+.batch { padding: 14px 16px; }
+.batch-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.batch .progress { margin: 10px 0 6px; }
+.progress .seg-ok { background: var(--ok); }
+.progress { display: flex; }
+.progress > .seg-err { background: var(--err); }
+.progress > .seg-run { background: var(--accent); opacity: .6; }
+.jobs-table td, .jobs-table th { font-size: 13px; }
+.jobs-table .err-text { font-size: 12px; max-width: 360px; }
+.chips-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.video-card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.video-card .meta { padding: 8px 10px; font-size: 12.5px; }

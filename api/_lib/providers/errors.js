@@ -30,9 +30,10 @@ export async function providerHttpError(provider, res) {
   else if (s === 404) msg = `${provider}: модель или задача не найдена`;
   else if (s >= 500) msg = `${provider}: ошибка на стороне провайдера (${s})`;
   else msg = `${provider}: ошибка ${s}`;
-  return new ProviderError(detail ? `${msg} — ${detail}` : msg, {
+  const err = new ProviderError(detail ? `${msg} — ${detail}` : msg, {
     provider, status: s, retryable: s === 429 || s === 408 || s >= 500,
   });
+  return err;
 }
 
 /** Wraps network failures/timeouts. */

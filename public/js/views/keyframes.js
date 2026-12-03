@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { $, $$, confirmDialog, debounce, esc, html, store, toast } from '../ui.js';
 import { queue } from '../queue.js';
-import { KF_GROUP, enqueueKeyframes } from '../lib/keyframe-runner.js';
+import { KF_GROUP, enqueueKeyframes, publish } from '../lib/keyframe-runner.js';
 import { uploadImage } from '../lib/upload.js';
 
 const ANGLE = { front: 'спереди', side: 'сбоку' };
@@ -255,6 +255,7 @@ export async function render(root) {
       if (action === 'approve' || action === 'reject') {
         const { keyframe } = await api(`/keyframes/${id}/${action}`, { method: 'POST' });
         upsert(keyframe);
+        if (keyframe.status === 'approved') publish(keyframe);
       } else if (action === 'regenerate') {
         const { keyframe } = await api(`/keyframes/${id}/regenerate`, { method: 'POST', body: {} });
         if (['review', 'failed'].includes(kf.status)) kf.status = 'rejected';
@@ -285,6 +286,7 @@ export async function render(root) {
       const meta = await uploadImage(f, `keyframes/${k.exercise_slug}`);
       const { keyframe } = await api('/keyframes/upload', { method: 'POST', body: { exercise_id: k.exercise_id, angle: k.angle, aspect_ratio: k.aspect_ratio, image_url: meta.url, preset_id: k.preset_id, preset_version: k.preset_version } });
       upsert(keyframe);
+      publish(keyframe);
       drawGrid();
       toast('Свой кадр загружен и одобрен', 'ok');
     } catch (err) {

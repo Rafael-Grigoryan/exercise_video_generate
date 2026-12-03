@@ -5,3 +5,4 @@ import './exercises.js';
 import './images.js';
 import './presets.js';
 import './keyframes.js';
+import './jobs.js';
