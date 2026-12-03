@@ -1,0 +1,245 @@
+// Exercise card: manual editing, back-issue restrictions, prompt refinement, images.
+import { api } from '../api.js';
+import { $, $$, confirmDialog, html, humanizeMuscle, toast } from '../ui.js';
+import { isImageFile } from '../lib/match.js';
+import { runPool, uploadExerciseImage } from '../lib/upload.js';
+
+const LEVELS = ['low', 'medium', 'high'];
+
+export async function render(root, { id }) {
+  let { exercise: ex, images } = await api(`/exercises/${id}`);
+  let restrictions = structuredClone(ex.back_issue_restrictions || []);
+
+  root.innerHTML = String(html`
+    <div class="page-head">
+      <div>
+        <div class="small"><a href="#/exercises">← Упражнения</a></div>
+        <h1 id="title">${ex.name}</h1>
+      </div>
+      <div class="actions">
+        <button class="btn-danger" id="delete">Удалить</button>
+        <button class="btn-primary" id="save" disabled>Сохранить</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <form class="card stack" id="form" autocomplete="off">
+          <div class="row">
+            <label class="field" style="flex:2;min-width:200px"><span>Название (name)</span><input type="text" name="name" value="${ex.name}" required></label>
+            <label class="field" style="flex:1;min-width:160px"><span>Slug</span><input type="text" name="slug" value="${ex.slug}" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
+          </div>
+          <label class="field"><span>Описание (description)</span><textarea name="description" rows="3">${ex.description}</textarea></label>
+          <label class="field"><span>Инструкция (instructions) — движение в видео строго по ней</span><textarea name="instructions" rows="5">${ex.instructions}</textarea></label>
+          <label class="field"><span>Группы мышц (muscle_groups, через запятую, snake_case)</span>
+            <input type="text" name="muscle_groups" value="${ex.muscle_groups.join(', ')}">
+            <div class="hint" id="muscle-preview"></div>
+          </label>
+          <label class="field"><span>Уточнение для промпта (только для этого упражнения)</span>
+            <textarea name="refinement" rows="2" placeholder="например: show the bench from a slight angle so the hip pad is visible">${ex.refinement}</textarea>
+          </label>
+        </form>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <h2 style="margin:0">Ограничения для спины</h2><span class="spacer"></span>
+            <button class="btn-sm" id="add-restriction">+ Добавить</button>
+          </div>
+          <div id="restrictions"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Требования к технике</h2>
+          <div class="muted small" style="margin-bottom:8px">Попадают в промпт как {{safety_notes}} и в чек-лист проверки видео.</div>
+          <ul class="checklist" id="safety"></ul>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Картинки</h2><span class="spacer"></span><span class="muted small" id="img-count"></span></div>
+          <div class="dropzone" id="drop" style="padding:18px;margin-bottom:12px">
+            <strong>Перетащите картинки</strong> или нажмите, чтобы выбрать<div class="small">JPG, PNG, WebP до 15 MB</div>
+            <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </div>
+          <div id="upload-status" class="small muted"></div>
+          <div class="img-grid" id="images"></div>
+        </div>
+
+        <div class="card">
+          <details>
+            <summary class="muted" style="cursor:pointer">Исходный JSON (raw_json)</summary>
+            <pre id="raw" style="margin-top:10px"></pre>
+          </details>
+          <div class="muted small" style="margin-top:8px">Создано: ${new Date(ex.created_at).toLocaleString('ru-RU')} · Изменено: <span id="updated">${new Date(ex.updated_at).toLocaleString('ru-RU')}</span></div>
+        </div>
+      </div>
+    </div>`);
+
+  const form = $('#form', root);
+  const saveBtn = $('#save', root);
+  let dirty = false;
+  const markDirty = () => { dirty = true; saveBtn.disabled = false; };
+
+  const parseMuscles = () => form.muscle_groups.value.split(',').map((s) => s.trim()).filter(Boolean);
+  const drawMuscles = () => {
+    $('#muscle-preview', root).innerHTML = String(html`${parseMuscles().map((m) => html`<span class="chip">${humanizeMuscle(m)}</span>`)}`);
+  };
+
+  const drawSafety = () => {
+    const notes = restrictions.map((r) => r.recommendation?.trim()).filter(Boolean);
+    $('#safety', root).innerHTML = notes.length
+      ? String(html`${notes.map((n) => html`<li>${n}</li>`)}`)
+      : '<li class="muted" style="list-style:none">Ограничений нет</li>';
+  };
+
+  const drawRestrictions = () => {
+    const box = $('#restrictions', root);
+    box.innerHTML = restrictions.length ? String(html`${restrictions.map((r, i) => html`
+      <div class="restriction stack" data-i="${i}">
+        <div class="row">
+          <label class="field"><span>issue_type</span><input type="text" data-k="issue_type" value="${r.issue_type ?? ''}" placeholder="l5_s1"></label>
+          <label class="field"><span>restriction_level</span>
+            <select data-k="restriction_level" style="width:100%">
+              <option value="" ${r.restriction_level ? '' : 'selected'}>—</option>
+              ${[...new Set([...LEVELS, r.restriction_level].filter(Boolean))].map((l) => html`<option ${l === r.restriction_level ? 'selected' : ''}>${l}</option>`)}
+            </select>
+          </label>
+          <button class="btn-ghost btn-sm btn-danger" data-remove style="align-self:flex-end">Удалить</button>
+        </div>
+        <label class="field"><span>recommendation — требования к технике</span><textarea rows="2" data-k="recommendation">${r.recommendation ?? ''}</textarea></label>
+      </div>`)}`) : '<div class="muted small">Нет ограничений</div>';
+    drawSafety();
+  };
+
+  const drawImages = () => {
+    $('#img-count', root).textContent = `${images.length}`;
+    $('#images', root).innerHTML = images.length ? String(html`${images.map((img) => html`
+      <div class="img-tile" data-id="${img.id}">
+        <a href="${img.url}" target="_blank" rel="noopener"><img src="${img.url}" alt="" loading="lazy"></a>
+        <button class="btn-sm del" data-del title="Удалить">✕</button>
+        <div class="meta" title="${img.filename}">${img.filename}</div>
+      </div>`)}`) : '<div class="muted small">Картинок нет — они нужны как референс для ключевого кадра.</div>';
+  };
+
+  const drawRaw = (e) => { $('#raw', root).textContent = JSON.stringify(e.raw_json, null, 2); };
+
+  form.addEventListener('input', (e) => { markDirty(); if (e.target.name === 'muscle_groups') drawMuscles(); });
+  $('#restrictions', root).addEventListener('input', (e) => {
+    const k = e.target.dataset.k;
+    if (!k) return;
+    restrictions[Number(e.target.closest('[data-i]').dataset.i)][k] = e.target.value;
+    markDirty();
+    if (k === 'recommendation') drawSafety();
+  });
+  $('#restrictions', root).addEventListener('change', (e) => {
+    const k = e.target.dataset.k;
+    if (k) { restrictions[Number(e.target.closest('[data-i]').dataset.i)][k] = e.target.value; markDirty(); }
+  });
+  $('#restrictions', root).addEventListener('click', (e) => {
+    if (!e.target.closest('[data-remove]')) return;
+    restrictions.splice(Number(e.target.closest('[data-i]').dataset.i), 1);
+    markDirty();
+    drawRestrictions();
+  });
+  $('#add-restriction', root).addEventListener('click', () => {
+    restrictions.push({ issue_type: '', restriction_level: 'medium', recommendation: '' });
+    markDirty();
+    drawRestrictions();
+    $$('#restrictions textarea', root).at(-1)?.focus();
+  });
+
+  async function save() {
+    if (!form.reportValidity()) return;
+    const body = {
+      name: form.name.value,
+      slug: form.slug.value.trim(),
+      description: form.description.value,
+      instructions: form.instructions.value,
+      muscle_groups: parseMuscles(),
+      back_issue_restrictions: restrictions.map((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== ''))),
+      refinement: form.refinement.value,
+    };
+    saveBtn.disabled = true;
+    try {
+      const res = await api(`/exercises/${id}`, { method: 'PATCH', body });
+      ex = res.exercise;
+      restrictions = structuredClone(ex.back_issue_restrictions);
+      dirty = false;
+      $('#title', root).textContent = ex.name;
+      $('#updated', root).textContent = new Date(ex.updated_at).toLocaleString('ru-RU');
+      drawRaw(ex);
+      drawRestrictions();
+      toast('Сохранено', 'ok');
+    } catch (e) {
+      saveBtn.disabled = false;
+      toast(e.message, 'err');
+    }
+  }
+  saveBtn.addEventListener('click', save);
+
+  $('#delete', root).addEventListener('click', async () => {
+    if (!(await confirmDialog(`Удалить «${ex.name}» вместе с картинками, кадрами и видео?`, { okText: 'Удалить', danger: true }))) return;
+    try {
+      await api(`/exercises/${id}`, { method: 'DELETE' });
+      dirty = false;
+      toast('Удалено', 'ok');
+      location.hash = '#/exercises';
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  });
+
+  // Images
+  const drop = $('#drop', root);
+  const fileInput = $('#file', root);
+  async function addFiles(files) {
+    const list = [...files].filter(isImageFile);
+    if (!list.length) return toast('Нет подходящих картинок (JPG, PNG, WebP)', 'err');
+    const status = $('#upload-status', root);
+    let done = 0;
+    status.textContent = `Загрузка 0 / ${list.length}…`;
+    const results = await runPool(list, 3, async (f) => {
+      const img = await uploadExerciseImage(f, { exerciseId: ex.id, slug: ex.slug });
+      status.textContent = `Загрузка ${++done} / ${list.length}…`;
+      images.push(img);
+      drawImages();
+      return img;
+    });
+    const failed = results.filter((r) => !r.ok);
+    status.textContent = '';
+    if (failed.length) toast(failed.map((r) => r.error.message).join('\n'), 'err');
+    else toast(`Загружено: ${list.length}`, 'ok');
+  }
+  drop.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); });
+  $('#images', root).addEventListener('click', async (e) => {
+    if (!e.target.closest('[data-del]')) return;
+    const tile = e.target.closest('[data-id]');
+    if (!(await confirmDialog('Удалить картинку?', { okText: 'Удалить', danger: true }))) return;
+    try {
+      await api(`/images/${tile.dataset.id}`, { method: 'DELETE' });
+      images = images.filter((i) => i.id !== Number(tile.dataset.id));
+      drawImages();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); if (dirty) save(); } };
+  const onUnload = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('beforeunload', onUnload);
+
+  drawMuscles();
+  drawRestrictions();
+  drawImages();
+  drawRaw(ex);
+
+  return () => {
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('beforeunload', onUnload);
+  };
+}
