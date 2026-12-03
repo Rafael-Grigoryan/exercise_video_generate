@@ -1,6 +1,7 @@
 // Version tree of a video: original → edit 1 → edit 2 (edits can branch: two edits of the same version).
 import { html } from '../ui.js';
 import { playerHtml } from './player.js';
+import { reviewBadge, starsHtml } from './review-ui.js';
 
 const STATUS = {
   queued: ['badge-muted', 'в очереди'], keyframe: ['badge-info', 'ждёт кадр'], keyframe_review: ['badge-warn', 'проверка кадра'],
@@ -43,7 +44,10 @@ function nodeHtml(n, { models, actions }) {
         ${edit ? html`<div class="vt-instr">«${edit.instruction}»</div>` : ''}
         <div class="muted">${n.params.resolution} · ${n.params.aspectRatio} · ${n.params.duration} с · ≈ $${Number(n.est_cost_usd).toFixed(3)}${n.gen_time_ms ? ` · ${Math.round(n.gen_time_ms / 1000)} с` : ''}${n.batch_id ? ` · пачка #${n.batch_id}` : ''}</div>
         ${n.error ? html`<div class="err-text">${n.error}</div>` : ''}
+        ${n.status === 'done' && n.video_url ? html`<div class="row" style="gap:6px;margin-top:2px">${reviewBadge(n)}${actions ? starsHtml(n.rating) : starsHtml(n.rating, { interactive: false })}</div>` : ''}
         ${actions ? html`<div class="row" style="gap:6px;margin-top:4px">
+          ${n.status === 'done' && n.review_status !== 'approved' ? html`<button class="btn-sm" data-act="approve" title="Одобрить: это видео пойдёт в экспорт">✓ Одобрить</button>` : ''}
+          ${n.status === 'done' && n.review_status === 'approved' ? html`<button class="btn-sm btn-ghost" data-act="unapprove">Снять одобрение</button>` : ''}
           ${n.status === 'done' ? html`<button class="btn-sm" data-act="edit">✎ Поправить</button>` : ''}
           ${['failed', 'canceled'].includes(n.status) ? html`<button class="btn-sm" data-act="retry">Повторить</button>` : ''}
           ${['queued', 'submitted', 'processing'].includes(n.status) ? html`<button class="btn-sm btn-ghost" data-act="cancel">Отменить</button>` : ''}

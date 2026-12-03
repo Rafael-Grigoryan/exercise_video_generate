@@ -4,15 +4,30 @@
 Фронтенд — чистый HTML/CSS/JS (ES-модули, без сборщика), бэкенд — Vercel Functions, файлы — Vercel Blob,
 данные — Neon Postgres.
 
-> Статус: **этапы 1–2** — каркас, авторизация, БД, Blob, импорт упражнений; стилевые пресеты, сборщик промпта с превью, генерация и проверка ключевых кадров.
+Цикл работы: импорт упражнений из JSON → стилевой пресет → ключевые кадры (спереди/сбоку) → пачка видео
+несколькими моделями → проверка (одобрить / отклонить / поправить) → сравнение моделей → ZIP с одобренными видео.
+
+Модели: **Gemini Omni Flash 1.2** (Gemini API), **MiniMax H3** (Vercel AI Gateway), **Kling 4.0 Flash** (fal.ai).
+Ключевые кадры — Nano Banana (Gemini API).
 
 ## Настройка в Vercel
 
-1. **Проект.** Импортируйте репозиторий в Vercel (Framework Preset: *Other*). Настройки сборки берутся из `vercel.json`.
-2. **Neon Postgres.** *Storage → Create Database → Neon* (бесплатный тариф) → подключите к проекту.
-   Vercel сам добавит `DATABASE_URL`.
-3. **Vercel Blob.** *Storage → Create → Blob* → подключите к проекту. Vercel добавит `BLOB_READ_WRITE_TOKEN`.
-4. **Переменные окружения** (*Settings → Environment Variables*), см. `.env.example`:
+1. **Проект.** [vercel.com/new](https://vercel.com/new) → импортируйте репозиторий. Framework Preset: *Other*,
+   Build Command и Output Directory не трогайте: всё задано в `vercel.json` (статика из `public/`, одна функция `api/[...path].js`).
+2. **Neon Postgres.** В проекте: *Storage → Create Database → Neon (Serverless Postgres)* → регион ближе к региону
+   функций (по умолчанию `iad1`, Washington) → бесплатный план → *Connect Project* для всех окружений.
+   Vercel добавит `DATABASE_URL` (и другие `PG*`/`POSTGRES_*` переменные — они не нужны, но и не мешают).
+3. **Vercel Blob.** *Storage → Create → Blob* → имя, например `exercise-videos` → *Connect Project*.
+   Vercel добавит `BLOB_READ_WRITE_TOKEN`. Хранилище публичное по ссылке: файлы получают длинные случайные URL,
+   видео и картинки браузер грузит напрямую из Blob.
+4. **Ключи провайдеров:**
+   - `GEMINI_API_KEY` — [Google AI Studio](https://aistudio.google.com/apikey). Для работы с Omni лучше
+     платный тариф: на бесплатном interaction для нативных правок хранится 1 день вместо 55.
+   - `AI_GATEWAY_API_KEY` — *Vercel → AI Gateway → API Keys*. Видео через Gateway требует баланс кредитов от $10.
+   - `FAL_KEY` — [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys).
+
+   Модель без ключа просто не запустится (ошибка в задаче), остальные работают.
+5. **Переменные окружения** (*Settings → Environment Variables*, для Production и Preview), см. `.env.example`:
 
    | Переменная | Назначение |
    |---|---|
@@ -20,33 +35,59 @@
    | `SESSION_SECRET` | секрет подписи cookie, ≥ 32 символов (`openssl rand -hex 32`) |
    | `DATABASE_URL` | Neon (добавляется автоматически) |
    | `BLOB_READ_WRITE_TOKEN` | Blob (добавляется автоматически) |
-   | `MAX_DAILY_SPEND_USD` | лимит оценочных расходов за скользящие 24 часа |
+   | `MAX_DAILY_SPEND_USD` | лимит оценочных расходов за скользящие 24 часа (кадры + видео) |
    | `GEMINI_API_KEY` | Gemini API: ключевые кадры (Nano Banana) и видео Gemini Omni |
    | `GEMINI_IMAGE_MODEL` | необязательно: другая модель кадров (по умолчанию `gemini-nano-banana-2.1`) |
-   | `AI_GATEWAY_API_KEY` | MiniMax H3 через Vercel AI Gateway (для видео нужен баланс кредитов от $10) |
+   | `OMNI_BACKGROUND` | необязательно: `false` — синхронные вызовы Omni вместо фонового режима |
+   | `AI_GATEWAY_API_KEY` | MiniMax H3 через Vercel AI Gateway |
    | `FAL_KEY` | Kling 4.0 Flash через fal.ai |
 
-5. **Миграции.** Локально: `vercel env pull .env.local`, затем `npm run migrate`.
-   Скрипт применяет `db/migrations/*.sql` по порядку, каждую один раз (учёт в `schema_migrations`).
+6. **Миграции** (один раз и после каждого изменения схемы), с локальной машины:
+   ```bash
+   npm i -g vercel
+   vercel link                    # выбрать проект
+   vercel env pull .env.local     # скачать переменные, включая DATABASE_URL
+   npm install
+   npm run migrate
+   ```
+   Скрипт применяет `db/migrations/*.sql` по порядку, каждую один раз (учёт в таблице `schema_migrations`).
+   Можно и без CLI: скопируйте `DATABASE_URL` из *Storage → Neon → .env.local* и запустите
+   `DATABASE_URL=… npm run migrate`.
+7. **Деплой:** *Deployments → Redeploy* (переменные применяются только к новым деплоям), откройте сайт и войдите
+   с `APP_PASSWORD`.
 
 ## Локальный запуск
 
 ```bash
 npm install
-vercel link && vercel env pull .env.local   # подтянуть переменные из Vercel
+vercel link && vercel env pull .env.local   # переменные из Vercel (та же БД и Blob, что в проде)
 npm run migrate
-vercel dev                                   # http://localhost:3000
+npm run dev:local                           # http://localhost:3000
 ```
 
-Без Vercel CLI: `npm run dev:local` — лёгкий сервер, который отдаёт `public/` и прогоняет `/api/*`
-через тот же обработчик. Для полностью локальной БД можно использовать обычный Postgres:
-`DATABASE_URL=postgres://…` + `DB_DRIVER=pg`.
+`npm run dev:local` — лёгкий сервер (`scripts/dev-server.js`): отдаёт `public/` и прогоняет `/api/*` через тот же
+обработчик, что и в Vercel. Можно и `vercel dev`.
 
-Тесты: `npm test`.
+Полностью локально, без Neon: обычный Postgres + `DB_DRIVER=pg`:
+
+```bash
+createdb evs
+echo 'DATABASE_URL=postgres://localhost/evs
+DB_DRIVER=pg
+APP_PASSWORD=dev
+SESSION_SECRET=0123456789abcdef0123456789abcdef' > .env.local
+npm run migrate && npm run dev:local
+```
+
+Blob при этом всё равно нужен настоящий (`BLOB_READ_WRITE_TOKEN`): загрузка картинок и хранение видео идут через него.
+
+Тесты: `npm test` (без сети и БД).
 
 ## Деплой
 
-`git push` в ветку, подключённую к Vercel (или `vercel --prod`). После изменения схемы — `npm run migrate`.
+`git push` в ветку, подключённую к Vercel (production — ветка по умолчанию, остальные — preview), или `vercel --prod`.
+Если в коммите есть новая миграция в `db/migrations/`, выполните `npm run migrate` (preview и production по
+умолчанию смотрят в одну БД Neon — миграции только добавляют, поэтому это безопасно).
 
 ## Архитектура
 
@@ -171,3 +212,30 @@ test/                   node --test
 - Правки не входят в пачки: в «Очереди» они собраны в отдельный блок «Правки».
 - При повторе упавшей задачи используется исходный промпт (`provider_meta.basePrompt`), а не уже отправленный
   текст, поэтому служебные фразы адаптера не дублируются.
+
+## Проверка, сравнение, статистика, экспорт
+
+- **Проверка** (`#/review`): по одному видео (цикл, звук по кнопке), рядом — инструкция упражнения и чек-лист
+  техники из `back_issue_restrictions`. Клавиши (работают в любой раскладке): `A` одобрить, `R` отклонить,
+  `E` поправить, `1`–`5` оценка (повторное нажатие снимает), `U` вернуть на проверку, `←`/`→` листать,
+  `M` звук, `Пробел` пауза. После одобрения/отклонения открывается следующее видео. Заметки сохраняются сами.
+  На телефоне кнопки закреплены внизу экрана.
+- **Одно одобренное видео на упражнение × ракурс** (уникальный индекс в БД): одобрение нового снимает одобрение
+  с прежнего (оно возвращается в «на проверке»), об этом появляется уведомление.
+- Одобрять и ставить оценку можно также в карточке упражнения (у каждой версии в дереве) и в сравнении.
+- **Сравнение** (`#/compare/{id}`): все готовые версии упражнения (включая правки) сеткой, по ракурсам.
+  «▶ Все», «Пауза», «С начала», 0.5× — синхронно для всей сетки; клик по любому видео ставит на паузу / запускает все.
+  Под каждым: модель, время генерации, стоимость, оценка, статус. Фильтры: ракурс, длительность, разрешение,
+  формат, звук.
+- **Статистика моделей** (`#/stats`): среднее время генерации, средняя стоимость, потрачено, % одобренных,
+  средняя оценка, % ошибок. Фильтры: период (24 ч / 7 / 30 / 90 дней / всё / свои даты), пресет, режим
+  (из кадра / из текста / правки), длительность, разрешение, формат, звук. Лучшее значение в столбце подсвечено.
+  Стоимость — оценка по прайсу из `models.config.js` (провайдеры не возвращают фактическую цену).
+- **Экспорт ZIP** (кнопка на «Проверке» и в списке упражнений): архив собирается в браузере (`fflate`, без сжатия
+  видео): `{slug}_{ракурс}.mp4` + `manifest.json` с полями `slug, name, angle, file, model, model_label, date,
+  duration, resolution, aspect_ratio, has_audio, rating`. Если видео в сумме больше 1 GB, архив делится на части
+  (`…-part1.zip`, `…-part2.zip`, в каждой свой `manifest.json`). Видео, которые не удалось скачать, перечисляются
+  в окне экспорта.
+- Кнопка «⬇ MP4» есть у каждого видео: в проверке, сравнении, карточке, очереди. Имя файла —
+  `{slug}_{ракурс}_{модель}.mp4`.
+

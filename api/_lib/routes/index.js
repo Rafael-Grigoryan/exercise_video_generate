@@ -7,3 +7,4 @@ import './presets.js';
 import './keyframes.js';
 import './jobs.js';
 import './edits.js';
+import './review.js';

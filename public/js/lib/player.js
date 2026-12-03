@@ -6,11 +6,12 @@ export function videoFileName(job, models) {
   return `${job.exercise_slug}_${job.angle}_${m?.fileSlug || job.model_id}.mp4`;
 }
 
-export function playerHtml(job, { models, compact = false, autoplay = true } = {}) {
+export function playerHtml(job, { models, compact = false, autoplay = true, hover = !autoplay } = {}) {
   if (!job.video_url) return html`<div class="player empty small">Видео ещё нет</div>`;
-  // autoplay=false: many videos on one page — play on hover/tap instead of decoding all of them at once
+  // autoplay=false: many videos on one page — play on hover/tap instead of decoding all of them at once.
+  // hover=false: playback is driven by the page (synchronized compare grid).
   return html`
-    <div class="player ${compact ? 'compact' : ''}" data-player ${autoplay ? '' : 'data-hoverplay'}>
+    <div class="player ${compact ? 'compact' : ''}" data-player ${hover ? 'data-hoverplay' : ''}>
       <video src="${job.video_url}${autoplay ? '' : '#t=0.1'}" loop playsinline ${autoplay ? 'autoplay' : ''} muted preload="metadata"></video>
       <div class="player-bar">
         <button class="btn-sm" data-sound title="${job.has_audio ? 'Включить звук' : 'Звука нет'}">🔇</button>

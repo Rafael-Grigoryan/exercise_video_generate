@@ -7,6 +7,7 @@ import { mountPromptPreview } from '../lib/prompt-preview.js';
 import { bindPlayers } from '../lib/player.js';
 import { buildTrees, treeHtml } from '../lib/version-tree.js';
 import { openEditDialog } from '../lib/edit-dialog.js';
+import { nextRating, saveReview } from '../lib/review-ui.js';
 import { enqueueJobs, publishJob } from '../lib/job-runner.js';
 import { queue } from '../queue.js';
 
@@ -97,7 +98,7 @@ export async function render(root, { id }) {
         </div>
 
         <div class="card">
-          <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Видео</h2><span class="spacer"></span><a class="btn btn-sm btn-primary" href="#/generate" id="gen-btn">Сгенерировать видео</a></div>
+          <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Видео</h2><span class="spacer"></span><a class="btn btn-sm" href="#/compare/${ex.id}">Сравнить</a><a class="btn btn-sm btn-primary" href="#/generate" id="gen-btn">Сгенерировать видео</a></div>
           <div id="videos"></div>
         </div>
 
@@ -339,12 +340,16 @@ export async function render(root, { id }) {
     })}`) : '<div class="muted small">Видео пока нет.</div>';
   };
   $('#videos', root).addEventListener('click', async (e) => {
+    const rate = e.target.closest('[data-rate]')?.dataset.rate;
     const act = e.target.closest('[data-act]')?.dataset.act;
     const node = e.target.closest('[data-job]');
-    if (!act || !node) return;
+    if ((!act && !rate) || !node) return;
     const job = jobs.find((j) => j.id === Number(node.dataset.job));
     try {
-      if (act === 'edit') {
+      if (rate || act === 'approve' || act === 'unapprove') {
+        // the 'job' event from saveReview reloads the list (one approved video per angle)
+        await saveReview(job, rate ? { rating: nextRating(job.rating, Number(rate)) } : { review_status: act === 'approve' ? 'approved' : 'pending' });
+      } else if (act === 'edit') {
         const created = await openEditDialog(job);
         if (created) { jobs.unshift(created); drawVideos(); }
       } else if (act === 'retry') {

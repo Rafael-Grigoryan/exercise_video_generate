@@ -1,6 +1,7 @@
 // Exercise list: search, filters, multi-select.
 import { api } from '../api.js';
 import { $, $$, confirmDialog, debounce, html, humanizeMuscle, store, toast } from '../ui.js';
+import { openExportDialog } from '../lib/export.js';
 
 export async function render(root) {
   const { exercises } = await api('/exercises');
@@ -14,7 +15,7 @@ export async function render(root) {
         <h1>Упражнения</h1>
         <div class="muted small" id="count"></div>
       </div>
-      <div class="actions"><a class="btn btn-primary" href="#/import">+ Импорт</a></div>
+      <div class="actions"><button id="export" title="ZIP со всеми одобренными видео и manifest.json">⬇ Экспорт ZIP</button><a class="btn btn-primary" href="#/import">+ Импорт</a></div>
     </div>
     <div class="toolbar">
       <input type="search" id="f-q" placeholder="Поиск по названию, slug, описанию…" value="${filters.q}">
@@ -100,6 +101,7 @@ export async function render(root) {
     $('#sel-count', root).textContent = `Выбрано: ${selection.size}`;
   };
 
+  $('#export', root).addEventListener('click', () => openExportDialog().catch((e) => toast(e.message, 'err')));
   $('#f-q', root).addEventListener('input', debounce((e) => { filters.q = e.target.value; draw(); }, 150));
   for (const key of ['muscle', 'approved', 'restrictions']) {
     $(`#f-${key}`, root).addEventListener('change', (e) => { filters[key] = e.target.value; draw(); });

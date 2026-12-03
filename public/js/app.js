@@ -14,6 +14,10 @@ const routes = [
   { re: /^#\/keyframes$/, view: 'keyframes', nav: 'keyframes' },
   { re: /^#\/generate$/, view: 'generate', nav: 'generate' },
   { re: /^#\/queue$/, view: 'queue', nav: 'queue' },
+  { re: /^#\/review$/, view: 'review', nav: 'review' },
+  { re: /^#\/compare$/, view: 'compare', nav: 'compare' },
+  { re: /^#\/compare\/(\d+)$/, view: 'compare', nav: 'compare', params: ['id'] },
+  { re: /^#\/stats$/, view: 'stats', nav: 'stats' },
 ];
 
 let resumed = false;
