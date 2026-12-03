@@ -44,6 +44,10 @@ async function runJob(id, task) {
     err.data = { retryable: false };
     throw err;
   }
+  if (job.status === 'done' && !job.batch_id) {
+    const m = await modelInfo(job.model_id);
+    toast(`Готово: ${job.exercise_name} · ${ANGLE[job.angle]} · ${m.label}${job.mode === 'edit' ? ' (правка)' : ''}`, 'ok');
+  }
   return job;
 }
 
@@ -54,7 +58,7 @@ export async function enqueueJobs(jobs) {
     const m = await modelInfo(job.model_id);
     queue.add({
       key: `job:${job.id}`,
-      group: `batch:${job.batch_id}`,
+      group: job.batch_id ? `batch:${job.batch_id}` : 'edits',
       kind: 'job',
       provider: m.queue,
       label: `${job.exercise_name} · ${ANGLE[job.angle]} · ${m.label}`,

@@ -6,15 +6,16 @@ export function videoFileName(job, models) {
   return `${job.exercise_slug}_${job.angle}_${m?.fileSlug || job.model_id}.mp4`;
 }
 
-export function playerHtml(job, { models, compact = false } = {}) {
+export function playerHtml(job, { models, compact = false, autoplay = true } = {}) {
   if (!job.video_url) return html`<div class="player empty small">Видео ещё нет</div>`;
+  // autoplay=false: many videos on one page — play on hover/tap instead of decoding all of them at once
   return html`
-    <div class="player ${compact ? 'compact' : ''}" data-player>
-      <video src="${job.video_url}" loop playsinline autoplay muted preload="metadata"></video>
+    <div class="player ${compact ? 'compact' : ''}" data-player ${autoplay ? '' : 'data-hoverplay'}>
+      <video src="${job.video_url}${autoplay ? '' : '#t=0.1'}" loop playsinline ${autoplay ? 'autoplay' : ''} muted preload="metadata"></video>
       <div class="player-bar">
         <button class="btn-sm" data-sound title="${job.has_audio ? 'Включить звук' : 'Звука нет'}">🔇</button>
         <span class="spacer"></span>
-        <button class="btn-sm" data-download="${videoFileName(job, models)}" data-url="${job.video_url}">⬇ MP4</button>
+        <button class="btn-sm" data-download="${videoFileName(job, models)}" data-url="${job.video_url}" title="Скачать MP4">${compact && !autoplay ? '⬇' : '⬇ MP4'}</button>
       </div>
     </div>`;
 }
@@ -37,7 +38,17 @@ async function download(url, name) {
 
 /** Event delegation for all players inside root. Call once per view. */
 export function bindPlayers(root) {
+  root.addEventListener('mouseover', (e) => {
+    const p = e.target.closest('[data-hoverplay]');
+    if (p) p.querySelector('video').play().catch(() => {});
+  });
+  root.addEventListener('mouseout', (e) => {
+    const p = e.target.closest('[data-hoverplay]');
+    if (p && !p.contains(e.relatedTarget)) p.querySelector('video').pause();
+  });
   root.addEventListener('click', (e) => {
+    const hv = e.target.closest('[data-hoverplay] video');
+    if (hv) { hv.paused ? hv.play().catch(() => {}) : hv.pause(); return; }
     const s = e.target.closest('[data-sound]');
     if (s) {
       const v = s.closest('[data-player]').querySelector('video');

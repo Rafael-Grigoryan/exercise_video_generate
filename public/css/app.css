@@ -258,3 +258,19 @@ dialog.wide { max-width: min(1000px, calc(100vw - 24px)); }
 .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .video-card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .video-card .meta { padding: 8px 10px; font-size: 12.5px; }
+
+/* Version tree: original → edit 1 → edit 2 */
+.vt { display: flex; flex-direction: column; gap: 10px; }
+.vt-node { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; margin-left: calc(var(--depth) * 22px); }
+.vt-node.vt-child { border-left: 2px solid var(--line); padding-left: 10px; }
+.vt-video .player { max-width: 120px; }
+.vt-video .player .player-bar { padding: 4px; gap: 4px; }
+.vt-video .player .player-bar .btn-sm { padding: 2px 8px; }
+.vt-video .player.empty { aspect-ratio: 9 / 16; padding: 8px; display: flex; align-items: center; justify-content: center; }
+.vt-instr { font-style: italic; margin: 2px 0; }
+.vt-group + .vt-group { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.vt-group-title { font-size: 13px; margin-bottom: 8px; }
+@media (max-width: 680px) {
+  .vt-node { grid-template-columns: 96px 1fr; margin-left: calc(var(--depth) * 10px); }
+  .vt-video .player { max-width: 96px; }
+}

@@ -38,18 +38,22 @@ export function unknownVariables(template) {
  *   prompt — without negative constraints (for models with a native negative-prompt field);
  *   full — prompt + "Avoid: …" (for models without one).
  */
-export function buildPrompt({ template, negative = '', exercise, angle, duration, reps, refinements = [] }) {
+export function buildPrompt({ template, negative = '', exercise, angle, duration, reps, refinements = [], corrections = [] }) {
   let prompt = renderTemplate(template, exerciseVariables(exercise, { angle, duration, reps })).trim();
   const extra = refinements.map((s) => String(s || '').trim()).filter(Boolean);
   if (extra.length) prompt += `\n\nAdditional requirements:\n${extra.map((e) => `- ${e}`).join('\n')}`;
+  const fixes = corrections.map((s) => String(s || '').trim()).filter(Boolean);
+  if (fixes.length) prompt += `\n\n${CORRECTIONS_HEADER}\n${fixes.map((e) => `- ${e}`).join('\n')}`;
   const neg = String(negative || '').trim();
   return { prompt, negative: neg, full: neg ? `${prompt}\n\nAvoid: ${neg}.` : prompt };
 }
 
 /** Builds both prompts for an exercise from a preset version row. */
-export function buildPrompts({ version, exercise, angle = 'front', duration, refinement = '' }) {
+export const CORRECTIONS_HEADER = 'Corrections to the previous version (these take priority; keep everything else the same):';
+
+export function buildPrompts({ version, exercise, angle = 'front', duration, refinement = '', corrections = [] }) {
   const d = duration ?? version.default_params?.duration ?? 5;
-  const common = { negative: version.negative, exercise, angle, duration: d, reps: version.reps, refinements: [exercise.refinement, refinement] };
+  const common = { negative: version.negative, exercise, angle, duration: d, reps: version.reps, refinements: [exercise.refinement, refinement], corrections };
   return {
     keyframe: buildPrompt({ ...common, template: version.keyframe_template }),
     video: buildPrompt({ ...common, template: version.video_template }),

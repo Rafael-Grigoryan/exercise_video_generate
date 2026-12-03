@@ -189,6 +189,7 @@ route('GET', '/jobs', async ({ query: q }) => {
   if (q.get('batch_id')) add('j.batch_id = ?', toInt(q.get('batch_id'), 'batch_id'));
   if (q.get('exercise_id')) add('j.exercise_id = ?', toInt(q.get('exercise_id'), 'exercise_id'));
   if (q.get('status')) add('j.status = ANY(?::text[])', q.get('status').split(','));
+  if (q.get('standalone')) where.push('j.batch_id IS NULL');
   const limit = Math.min(Number(q.get('limit')) || 500, 2000);
   params.push(limit);
   return { jobs: await query(`${JOB_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY j.id DESC LIMIT $${params.length}`, params) };
@@ -203,7 +204,9 @@ route('POST', '/jobs/:id/submit', async ({ params }) => {
   if (['submitted', 'processing', 'done'].includes(job.status)) return { job };
   if (!['queued', 'failed'].includes(job.status)) throw new HttpError(409, `Задача в статусе «${job.status}» — отправить нельзя`);
   if (['paused', 'canceled'].includes(job.batch_status)) throw new HttpError(409, `Пачка ${job.batch_status === 'paused' ? 'на паузе' : 'отменена'}`);
-  if (job.mode === 'i2v' && !job.keyframe_url) throw new HttpError(409, 'Нет одобренного ключевого кадра');
+  const edit = job.mode === 'edit' ? job.provider_meta?.edit : null;
+  const baseMode = edit ? edit.baseMode : job.mode;
+  if (baseMode === 'i2v' && !job.keyframe_url) throw new HttpError(409, 'Нет одобренного ключевого кадра');
   const model = getVideoModel(job.model_id);
   if (!model) throw new HttpError(400, `Модель ${job.model_id} больше не в реестре`);
   const adapter = getAdapter(model);
@@ -216,26 +219,41 @@ route('POST', '/jobs/:id/submit', async ({ params }) => {
   if (!claimed) return { job: await getJob(id) };
 
   let refImages = [];
-  if (job.mode === 't2v' && job.preset_id) {
+  if (baseMode === 't2v' && job.preset_id) {
     const v = await getPresetVersion(job.preset_id, job.preset_version).catch(() => null);
     refImages = (v?.ref_images || []).filter((r) => r.role !== 'other').map((r) => r.url);
   }
+  // final_prompt becomes the exact text sent (adapters may add frame instructions); keep the original for retries
+  const basePrompt = job.provider_meta?.basePrompt ?? job.final_prompt;
+  const generate = (prompt) => adapter.submit({
+    model: model.id,
+    modelConfig: model,
+    mode: baseMode,
+    prompt,
+    negative: job.provider_meta?.negative || '',
+    keyframeUrl: job.keyframe_url,
+    lastFrameUrl: job.params.lastFrame ? job.keyframe_url : null,
+    refImages,
+    params: job.params,
+  });
   try {
-    const r = await adapter.submit({
-      model: model.id,
-      modelConfig: model,
-      mode: job.mode,
-      prompt: job.final_prompt,
-      negative: job.provider_meta?.negative || '',
-      keyframeUrl: job.keyframe_url,
-      lastFrameUrl: job.params.lastFrame ? job.keyframe_url : null,
-      refImages,
-      params: job.params,
-    });
+    let r;
+    if (edit?.strategy === 'native') {
+      try {
+        r = await adapter.edit({ model: model.id, modelConfig: model, previousInteractionId: edit.parentInteractionId, prompt: job.final_prompt, params: job.params });
+      } catch (e) {
+        if (!adapter.isMissingParent?.(e)) throw e;
+        // the source interaction expired or was not stored — regenerate from the keyframe instead
+        r = await generate(edit.regeneratePrompt);
+        r.meta = { ...r.meta, edit: { ...edit, strategy: 'regenerate', fallbackReason: e.message.slice(0, 300) } };
+      }
+    } else {
+      r = await generate(edit ? edit.regeneratePrompt : basePrompt);
+    }
     await one(
       `UPDATE jobs SET status = 'processing', provider_task_id = $2, provider_meta = provider_meta || $3::jsonb, final_prompt = $4
         WHERE id = $1 RETURNING id`,
-      [id, r.taskId, JSON.stringify(r.meta || {}), r.sentPrompt || job.final_prompt]);
+      [id, r.taskId, JSON.stringify({ ...r.meta, ...(edit ? {} : { basePrompt }) }), r.sentPrompt || job.final_prompt]);
     job = await getJob(id);
     if (r.done) job = await finalizeJob(job, r.video);
     return { job };

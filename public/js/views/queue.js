@@ -4,6 +4,7 @@ import { $, $$, confirmDialog, fmtDate, html, toast } from '../ui.js';
 import { queue } from '../queue.js';
 import { askNotificationPermission, enqueueJobs, publishJob } from '../lib/job-runner.js';
 import { bindPlayers, playerHtml } from '../lib/player.js';
+import { openEditDialog } from '../lib/edit-dialog.js';
 
 const STATUS = {
   queued: ['badge-muted', 'в очереди'], keyframe: ['badge-info', 'ключевой кадр'], keyframe_review: ['badge-warn', 'проверка кадра'],
@@ -65,7 +66,8 @@ export async function render(root) {
       <tr data-job="${j.id}">
         <td><a href="#/exercise/${j.exercise_id}">${j.exercise_name}</a></td>
         <td>${ANGLE[j.angle]}</td>
-        <td>${modelLabel(j.model_id)}<div class="small muted">${j.params.resolution} · ${j.params.aspectRatio} · ${j.params.duration} с${j.params.lastFrame ? ' · цикл' : ''}</div></td>
+        <td>${modelLabel(j.model_id)}<div class="small muted">${j.params.resolution} · ${j.params.aspectRatio} · ${j.params.duration} с${j.params.lastFrame ? ' · цикл' : ''}</div>
+          ${j.mode === 'edit' ? html`<div class="small" title="${j.provider_meta?.edit?.instruction || ''}">✎ правка #${j.parent_job_id}: «${(j.provider_meta?.edit?.instruction || '').slice(0, 60)}»</div>` : ''}</td>
         <td><span class="badge ${cls}">${label}</span>
           ${j.status === 'keyframe' || j.status === 'keyframe_review' ? html` <a class="small" href="#/keyframes">кадры →</a>` : ''}
           ${task?.state === 'waiting' ? html`<div class="small warn-text">повтор: ${task.error}</div>` : ''}</td>
@@ -74,6 +76,7 @@ export async function render(root) {
         <td class="err-text">${j.error || ''}${(j.provider_meta?.warnings || []).map((w) => html`<div class="warn-text">${w}</div>`)}</td>
         <td style="white-space:nowrap">
           ${j.video_url ? html`<button class="btn-sm" data-act="play">▶</button>` : ''}
+          ${j.status === 'done' ? html`<button class="btn-sm" data-act="edit" title="Поправить">✎</button>` : ''}
           ${['failed', 'canceled'].includes(j.status) ? html`<button class="btn-sm" data-act="retry">Повторить</button>` : ''}
           ${!['done', 'failed', 'canceled'].includes(j.status) ? html`<button class="btn-sm btn-ghost" data-act="cancel" title="Отменить">✕</button>` : ''}
         </td>
@@ -104,11 +107,31 @@ export async function render(root) {
       </div>`;
   }
 
+  // Edits (and other jobs outside batches) live in a pseudo-batch with id 0.
+  function standaloneCard() {
+    const jobs = jobsByBatch.get(0) || [];
+    if (!jobs.length) return '';
+    const running = jobs.filter((j) => ['queued', 'submitted', 'processing'].includes(j.status)).length;
+    return html`
+      <div class="card batch" data-batch="0">
+        <div class="batch-head"><strong>Правки</strong><span class="small muted">последние ${jobs.length}${running ? ` · в работе ${running}` : ''}</span></div>
+        <div style="overflow-x:auto;margin-top:10px"><table class="table jobs-table">
+          <thead><tr><th>Упражнение</th><th>Ракурс</th><th>Модель</th><th>Статус</th><th>Время</th><th>Оценка</th><th>Ошибка</th><th></th></tr></thead>
+          <tbody>${jobs.map(jobRow)}</tbody></table></div>
+      </div>`;
+  }
+
   function drawBatches() {
-    $('#batches', root).innerHTML = batches.length ? String(html`${batches.map(batchCard)}`) : '<div class="empty">Пачек пока нет. <a href="#/generate">Создайте первую</a>.</div>';
+    $('#batches', root).innerHTML = batches.length || jobsByBatch.get(0)?.length
+      ? String(html`${standaloneCard()}${batches.map(batchCard)}`)
+      : '<div class="empty">Пачек пока нет. <a href="#/generate">Создайте первую</a>.</div>';
   }
 
   async function loadBatch(id) {
+    if (id === 0) {
+      jobsByBatch.set(0, (await api('/jobs?standalone=1&limit=30')).jobs);
+      return;
+    }
     const { batch, jobs } = await api(`/batches/${id}`);
     jobsByBatch.set(id, jobs);
     const i = batches.findIndex((b) => b.id === id);
@@ -117,7 +140,7 @@ export async function render(root) {
 
   async function refresh() {
     ({ batches } = await api('/batches'));
-    await Promise.all([...open].map((id) => loadBatch(id).catch(() => {})));
+    await Promise.all([0, ...open].map((id) => loadBatch(id).catch(() => {})));
     drawBatches();
   }
 
@@ -156,6 +179,11 @@ export async function render(root) {
     const job = jobsByBatch.get(id)?.find((j) => j.id === jobId);
     try {
       if (act === 'play') return openVideo(job);
+      if (act === 'edit') {
+        if (!(await openEditDialog(job))) return;
+        await loadBatch(0);
+        return drawBatches();
+      }
       if (act === 'retry') {
         const { job: j } = await api(`/jobs/${jobId}/retry`, { method: 'POST' });
         publishJob(j);
@@ -180,10 +208,19 @@ export async function render(root) {
         <div>${playerHtml(job, { models })}</div>
         <div class="stack small">
           <div>Время генерации: ${fmtDuration(job.gen_time_ms)} · оценка $${Number(job.est_cost_usd).toFixed(3)}${job.has_audio ? ' · модель добавила звук (в приложении — muted)' : ''}</div>
+          ${job.mode === 'edit' ? html`<div>Правка видео #${job.parent_job_id}: «${job.provider_meta?.edit?.instruction}» (${job.provider_meta?.edit?.strategy === 'native' ? 'нативная' : 'новая генерация'})</div>` : ''}
+          <div><button class="btn-sm" data-edit>✎ Поправить</button> <a class="small" href="#/exercise/${job.exercise_id}">все версии →</a></div>
           <details><summary class="muted" style="cursor:pointer">Промпт</summary><pre class="prompt-text" style="margin-top:8px">${job.final_prompt}</pre></details>
         </div>
       </div>`);
-    dlg.onclick = (e) => { if (e.target === dlg || e.target.closest('[data-close]')) { dlg.close(); dlg.innerHTML = ''; } };
+    dlg.onclick = async (e) => {
+      if (e.target === dlg || e.target.closest('[data-close]')) { dlg.close(); dlg.innerHTML = ''; }
+      if (e.target.closest('[data-edit]')) {
+        dlg.close();
+        dlg.innerHTML = '';
+        if (await openEditDialog(job)) { await loadBatch(0); drawBatches(); }
+      }
+    };
     dlg.showModal();
   }
   bindPlayers($('#video-dlg', root));
@@ -191,7 +228,7 @@ export async function render(root) {
   // live updates
   const onJob = (e) => {
     const j = e.detail;
-    const list = jobsByBatch.get(j.batch_id);
+    const list = jobsByBatch.get(j.batch_id ?? 0);
     if (list) { const i = list.findIndex((x) => x.id === j.id); if (i >= 0) list[i] = { ...list[i], ...j }; }
     scheduleRefresh();
   };
@@ -202,7 +239,8 @@ export async function render(root) {
   window.addEventListener('keyframe', scheduleRefresh);
   queue.addEventListener('change', onQueue);
   const ticker = setInterval(() => {
-    if (batches.some((b) => b.status === 'active')) refresh().catch(() => {});
+    const editsRunning = (jobsByBatch.get(0) || []).some((j) => !['done', 'failed', 'canceled'].includes(j.status));
+    if (editsRunning || batches.some((b) => b.status === 'active')) refresh().catch(() => {});
   }, 15_000);
 
   drawControls();

@@ -100,4 +100,23 @@ export function downloadHeaders() {
   return { 'x-goog-api-key': process.env.GEMINI_API_KEY || '' };
 }
 
-// edit({ parentJob, instruction }) — stage 5 (previous_interaction_id)
+/**
+ * Native conversational edit: continues the stored interaction of the previous video (previous_interaction_id).
+ * The model keeps what the instruction does not mention. Same response_format as the source video
+ * (without a duration Omni defaults to 10 s).
+ */
+export async function edit({ model, previousInteractionId, prompt, params }) {
+  if (!previousInteractionId) throw new ProviderError('Нет interaction исходного видео для нативной правки', { provider: PROVIDER });
+  const interaction = await create({
+    model,
+    previous_interaction_id: previousInteractionId,
+    input: [{ type: 'text', text: prompt }],
+    response_format: responseFormat(params, { uri: false }),
+  });
+  return { ...toResult(interaction), meta: { interactionId: interaction.id, background: backgroundSupported }, sentPrompt: prompt };
+}
+
+/** True when a native edit failed because the source interaction is gone (expired or not stored). */
+export function isMissingParent(err) {
+  return err?.status === 404 || (err?.status === 400 && /previous_interaction|not found|expired|does not exist/i.test(err.message));
+}

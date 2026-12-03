@@ -11,7 +11,8 @@ export function loadParams(fallback) {
 
 /**
  * @param {HTMLElement} el
- * @param {{ models: object[], params: object, showAngles?: boolean, withKeyframe?: boolean, onChange?: Function }} o
+ * @param {{ models: object[], params: object, showAngles?: boolean, withKeyframe?: boolean, lockAspect?: boolean,
+ *           persist?: boolean, onChange?: Function }} o
  */
 export function mountParamsPanel(el, o) {
   let models = o.models;
@@ -31,7 +32,7 @@ export function mountParamsPanel(el, o) {
         <label class="field"><span>Качество</span>
           <select data-p="resolution" style="width:100%">${u.resolutions.map((r) => html`<option ${r === p.resolution ? 'selected' : ''}>${r}</option>`)}</select></label>
         <label class="field"><span>Соотношение сторон</span>
-          <select data-p="aspectRatio" style="width:100%">${aspects.map((a) => html`<option ${a === p.aspectRatio ? 'selected' : ''}>${a}</option>`)}</select></label>
+          <select data-p="aspectRatio" style="width:100%" ${o.lockAspect ? 'disabled title="Соотношение сторон задаёт ключевой кадр"' : ''}>${aspects.map((a) => html`<option ${a === p.aspectRatio ? 'selected' : ''}>${a}</option>`)}</select></label>
         <label class="field"><span>Длительность: <strong data-dur>${p.duration} с</strong></span>
           <input type="range" data-p="duration" min="${u.minDuration}" max="${u.maxDuration}" step="1" value="${p.duration}" style="width:100%"></label>
         <div class="checks">
@@ -52,7 +53,7 @@ export function mountParamsPanel(el, o) {
   }
 
   function emit() {
-    localStorage.setItem(STORE_KEY, JSON.stringify(p));
+    if (o.persist !== false) localStorage.setItem(STORE_KEY, JSON.stringify(p));
     o.onChange?.(api.get());
   }
 

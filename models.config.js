@@ -53,6 +53,10 @@ export const videoModels = [
       // $12 / 1M output video tokens: 1,931 tok/s @360p, 5,792 @720p, 8,688 @1080p, 17,376 @4K
       pricePerSecondUsd: { '360p': 0.023, '720p': 0.07, '1080p': 0.104, '4k': 0.209 },
       fixedPriceUsd: 0.003, // input image/text tokens
+      // Native edit (previous_interaction_id): source video ≤ 15 s; the previous video counts as input
+      // ($1.50 / 1M tokens, assumed ≈ the output token rate per second).
+      maxEditDurationS: 15,
+      editInputPricePerSecondUsd: { '360p': 0.003, '720p': 0.009, '1080p': 0.013, '4k': 0.026 },
     },
   },
   {

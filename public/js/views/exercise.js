@@ -4,7 +4,11 @@ import { $, $$, confirmDialog, html, humanizeMuscle, store, toast } from '../ui.
 import { isImageFile } from '../lib/match.js';
 import { runPool, uploadExerciseImage, uploadImage } from '../lib/upload.js';
 import { mountPromptPreview } from '../lib/prompt-preview.js';
-import { bindPlayers, playerHtml } from '../lib/player.js';
+import { bindPlayers } from '../lib/player.js';
+import { buildTrees, treeHtml } from '../lib/version-tree.js';
+import { openEditDialog } from '../lib/edit-dialog.js';
+import { enqueueJobs, publishJob } from '../lib/job-runner.js';
+import { queue } from '../queue.js';
 
 const LEVELS = ['low', 'medium', 'high'];
 
@@ -313,20 +317,47 @@ export async function render(root, { id }) {
   drawKeyframes();
 
   // Videos generated for this exercise
-  const JOB_STATUS = { queued: 'в очереди', keyframe: 'ждёт кадр', keyframe_review: 'проверка кадра', submitted: 'отправлено', processing: 'генерация', done: 'готово', failed: 'ошибка', canceled: 'отменено' };
+  // Grouped by angle × model; each generation is a version tree: original → edit 1 → edit 2.
   const modelLabel = (mid) => config.videoModels.find((m) => m.id === mid)?.label || mid;
   const drawVideos = () => {
-    const done = jobs.filter((j) => j.status === 'done' && j.video_url);
-    const other = jobs.filter((j) => j.status !== 'done' && j.status !== 'canceled');
-    $('#videos', root).innerHTML = jobs.length ? String(html`
-      ${done.length ? html`<div class="video-grid">${done.map((j) => html`
-        <div class="video-card">${playerHtml(j, { models: config.videoModels, compact: true })}
-          <div class="small">${j.angle === 'front' ? 'спереди' : 'сбоку'} · ${modelLabel(j.model_id)}</div>
-          <div class="small muted">${j.params.resolution} · ${j.params.aspectRatio} · ${j.params.duration} с · пачка #${j.batch_id}</div>
-        </div>`)}</div>` : ''}
-      ${other.length ? html`<div class="small" style="margin-top:8px">${other.map((j) => html`<div>${j.angle === 'front' ? 'спереди' : 'сбоку'} · ${modelLabel(j.model_id)} — <span class="${j.status === 'failed' ? 'err-text' : 'muted'}">${JOB_STATUS[j.status]}${j.error ? `: ${j.error}` : ''}</span></div>`)}</div>` : ''}`)
-      : '<div class="muted small">Видео пока нет.</div>';
+    const trees = buildTrees(jobs).filter((t) => t.status !== 'canceled' || t.children.length);
+    const groups = new Map();
+    for (const t of trees) {
+      const key = `${t.angle}|${t.model_id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    }
+    const order = [...groups.keys()].sort((a, b) => (a.startsWith('front') ? 0 : 1) - (b.startsWith('front') ? 0 : 1));
+    $('#videos', root).innerHTML = trees.length ? String(html`${order.map((key) => {
+      const list = groups.get(key);
+      return html`
+        <div class="vt-group">
+          <div class="vt-group-title"><strong>${list[0].angle === 'front' ? 'Спереди' : 'Сбоку'} · ${modelLabel(list[0].model_id)}</strong>
+            <span class="muted small">${list.length > 1 ? ` · генераций: ${list.length}` : ''}</span></div>
+          <div class="stack">${list.map((t) => treeHtml(t, { models: config.videoModels }))}</div>
+        </div>`;
+    })}`) : '<div class="muted small">Видео пока нет.</div>';
   };
+  $('#videos', root).addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    const node = e.target.closest('[data-job]');
+    if (!act || !node) return;
+    const job = jobs.find((j) => j.id === Number(node.dataset.job));
+    try {
+      if (act === 'edit') {
+        const created = await openEditDialog(job);
+        if (created) { jobs.unshift(created); drawVideos(); }
+      } else if (act === 'retry') {
+        const { job: j } = await api(`/jobs/${job.id}/retry`, { method: 'POST' });
+        publishJob(j);
+        await enqueueJobs([j]);
+      } else if (act === 'cancel') {
+        const { job: j } = await api(`/jobs/${job.id}/cancel`, { method: 'POST' });
+        queue.cancel(`job:${job.id}`);
+        publishJob(j);
+      }
+    } catch (err) { toast(err.message, 'err'); }
+  });
   drawVideos();
   bindPlayers($('#videos', root));
   $('#gen-btn', root).addEventListener('click', () => store.set('gen.exercise', ex.id));
