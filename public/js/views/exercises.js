@@ -52,6 +52,7 @@ export async function render(root) {
       <strong id="sel-count"></strong>
       <button class="btn-ghost btn-sm" id="sel-clear">Снять выбор</button>
       <span class="spacer"></span>
+      <a class="btn btn-sm btn-primary" href="#/keyframes" id="sel-kf">Ключевые кадры →</a>
       <button class="btn-danger btn-sm" id="sel-delete">Удалить</button>
     </div>`);
 
@@ -111,6 +112,10 @@ export async function render(root) {
   $('#check-all', root).addEventListener('change', (e) => {
     for (const ex of visible()) e.target.checked ? selection.add(ex.id) : selection.delete(ex.id);
     draw();
+  });
+  $('#sel-kf', root).addEventListener('click', () => {
+    const f = store.get('kf.form', {});
+    store.set('kf.form', { ...f, source: 'selected' });
   });
   $('#sel-clear', root).addEventListener('click', () => { selection.clear(); draw(); });
   $('#sel-delete', root).addEventListener('click', async () => {

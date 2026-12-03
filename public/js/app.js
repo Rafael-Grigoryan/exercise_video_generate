@@ -1,12 +1,39 @@
 // App shell: auth gate + hash router.
 import { api } from './api.js';
 import { $, $$, toast } from './ui.js';
+import { queue } from './queue.js';
+import { resumeKeyframes } from './lib/keyframe-runner.js';
 
 const routes = [
   { re: /^#\/exercises$/, view: 'exercises', nav: 'exercises' },
   { re: /^#\/exercise\/(\d+)$/, view: 'exercise', nav: 'exercises', params: ['id'] },
   { re: /^#\/import$/, view: 'import', nav: 'import' },
+  { re: /^#\/presets$/, view: 'presets', nav: 'presets' },
+  { re: /^#\/presets\/(\d+)$/, view: 'presets', nav: 'presets', params: ['id'] },
+  { re: /^#\/keyframes$/, view: 'keyframes', nav: 'keyframes' },
 ];
+
+let resumed = false;
+function onAuthenticated() {
+  if (resumed) return;
+  resumed = true;
+  resumeKeyframes();
+}
+
+// Queue indicator in the top bar
+queue.addEventListener('change', () => {
+  const c = queue.counts();
+  const pill = $('#queue-pill');
+  pill.classList.toggle('hidden', c.active === 0 && !queue.paused);
+  pill.innerHTML = queue.paused
+    ? '⏸ пауза'
+    : `<span class="spinner"></span> ${c.running} в работе${c.queued + c.waiting ? ` · ${c.queued + c.waiting} ждут` : ''}`;
+});
+queue.addEventListener('budget', (e) => toast(`${e.detail}\nОчередь поставлена на паузу.`, 'err', 10000));
+queue.addEventListener('idle', () => {
+  const c = queue.counts();
+  if (c.done + c.failed > 0) toast(`Очередь пуста: готово ${c.done}${c.failed ? `, ошибок ${c.failed}` : ''}`, c.failed ? 'err' : 'ok');
+});
 
 let cleanup = null;
 let authed = false;
@@ -22,6 +49,7 @@ async function showLogin() {
 
 async function navigate() {
   if (!authed) return showLogin();
+  onAuthenticated();
   const hash = location.hash || '#/exercises';
   const r = routes.find((x) => x.re.test(hash));
   if (!r) { location.hash = '#/exercises'; return; }

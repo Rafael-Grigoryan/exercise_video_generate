@@ -2,6 +2,7 @@
 // number of functions per deployment), dispatching by method + path pattern.
 import { HttpError, json, readJson } from './http.js';
 import { isAuthenticated } from './auth.js';
+import { ProviderError } from './providers/errors.js';
 
 const routes = [];
 
@@ -47,6 +48,10 @@ export async function dispatch(request) {
     const result = await r.handler(ctx);
     return result instanceof Response ? result : json(result ?? { ok: true });
   } catch (err) {
+    if (err instanceof ProviderError) {
+      console.warn(`[api] ${method} ${path} provider error:`, err.message);
+      return json({ error: err.message, retryable: err.retryable }, 502);
+    }
     if (err instanceof HttpError) {
       return json({ error: err.message, details: err.details }, err.status);
     }

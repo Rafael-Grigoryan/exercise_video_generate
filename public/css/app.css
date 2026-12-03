@@ -28,6 +28,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .small { font-size: 12.5px; }
 .hidden { display: none !important; }
 
+/* Queue pill */
+.queue-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.queue-pill:hover { text-decoration: none; border-color: var(--accent); }
+.queue-pill .spinner { width: 12px; height: 12px; }
+
 /* Layout */
 .topbar {
   position: sticky; top: 0; z-index: 20;
@@ -178,3 +183,47 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .table td.col-thumb { grid-row: span 3; }
   .diff { grid-template-columns: 1fr; }
 }
+
+/* Tabs & prompt preview */
+.tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.tab { background: transparent; border-color: transparent; color: var(--muted); padding: 5px 12px; }
+.tab.active { background: var(--bg-3); border-color: var(--line); color: var(--text); }
+.prompt-text { white-space: pre-wrap; word-break: break-word; max-height: 520px; line-height: 1.55; }
+
+/* Preset editor */
+.presets-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+.preset-list { display: flex; flex-direction: column; gap: 6px; }
+.preset-list a { display: block; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+.preset-list a:hover { text-decoration: none; border-color: #39415a; }
+.preset-list a.active { border-color: var(--accent); }
+.preset-list a.archived { opacity: .55; }
+.var-chips .chip { cursor: pointer; font-family: ui-monospace, monospace; }
+.var-chips .chip:hover { border-color: var(--accent); color: var(--text); }
+textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
+.ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.readonly-note { background: rgba(245, 183, 79, .08); border: 1px solid rgba(245, 183, 79, .3); color: var(--warn); padding: 8px 12px; border-radius: 8px; }
+@media (max-width: 860px) { .presets-layout { grid-template-columns: 1fr; } .preset-list { flex-direction: row; overflow-x: auto; } .preset-list a { white-space: nowrap; } }
+
+/* Keyframes */
+.kf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.kf-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.kf-card.approved { border-color: rgba(62, 207, 142, .55); }
+.kf-img { position: relative; background: var(--bg); display: grid; place-items: center; cursor: zoom-in; overflow: hidden; }
+.kf-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kf-img .placeholder { color: var(--muted); text-align: center; padding: 10px; font-size: 12.5px; }
+.kf-img .badge { position: absolute; top: 8px; left: 8px; }
+.kf-body { padding: 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.kf-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.kf-actions button { flex: 1; justify-content: center; padding: 5px 8px; font-size: 12.5px; }
+.kf-error { color: var(--err); font-size: 12px; max-height: 60px; overflow: auto; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.checks { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+dialog.wide { max-width: min(1000px, calc(100vw - 24px)); }
+.lightbox { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.lightbox img { width: 100%; border-radius: 10px; background: var(--bg); }
+.history { display: flex; gap: 6px; flex-wrap: wrap; }
+.history img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 2px solid transparent; }
+.history img.current { border-color: var(--accent); }
+@media (max-width: 760px) { .lightbox { grid-template-columns: 1fr; } }
+.kf-img .badge { background: rgba(10, 12, 18, .82); backdrop-filter: blur(4px); }

@@ -2,12 +2,15 @@
 import { api } from '../api.js';
 import { $, $$, confirmDialog, html, humanizeMuscle, toast } from '../ui.js';
 import { isImageFile } from '../lib/match.js';
-import { runPool, uploadExerciseImage } from '../lib/upload.js';
+import { runPool, uploadExerciseImage, uploadImage } from '../lib/upload.js';
+import { mountPromptPreview } from '../lib/prompt-preview.js';
 
 const LEVELS = ['low', 'medium', 'high'];
 
 export async function render(root, { id }) {
-  let { exercise: ex, images } = await api(`/exercises/${id}`);
+  let [{ exercise: ex, images }, { presets }, { keyframes }, config] = await Promise.all([
+    api(`/exercises/${id}`), api('/presets'), api(`/keyframes?exercise_id=${id}`), api('/config'),
+  ]);
   let restrictions = structuredClone(ex.back_issue_restrictions || []);
 
   root.innerHTML = String(html`
@@ -41,6 +44,16 @@ export async function render(root, { id }) {
 
         <div class="card">
           <div class="row" style="margin-bottom:10px">
+            <h2 style="margin:0">Превью промпта</h2><span class="spacer"></span>
+            <select id="pv-preset">${presets.filter((p) => !p.archived).map((p) => html`<option value="${p.id}" ${p.is_default ? 'selected' : ''}>${p.name} v${p.current_version}</option>`)}</select>
+            <select id="pv-angle"><option value="front">спереди</option><option value="side">сбоку</option></select>
+          </div>
+          <div class="small muted" style="margin-bottom:8px">По сохранённым данным упражнения. Уточнение пачки добавится при запуске.</div>
+          <div id="preview"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
             <h2 style="margin:0">Ограничения для спины</h2><span class="spacer"></span>
             <button class="btn-sm" id="add-restriction">+ Добавить</button>
           </div>
@@ -63,6 +76,18 @@ export async function render(root, { id }) {
           </div>
           <div id="upload-status" class="small muted"></div>
           <div class="img-grid" id="images"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Ключевые кадры</h2><span class="spacer"></span><a class="small" href="#/keyframes">Все кадры →</a></div>
+          <div id="kf"></div>
+          <div class="row small" style="margin-top:10px">
+            <span class="muted">Свой кадр:</span>
+            <select id="own-angle"><option value="front">спереди</option><option value="side">сбоку</option></select>
+            <select id="own-ar">${config.aspectRatios.map((a) => html`<option>${a}</option>`)}</select>
+            <button class="btn-sm" id="own-btn">⤒ Загрузить</button>
+            <input type="file" id="own-file" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
         </div>
 
         <div class="card">
@@ -169,6 +194,7 @@ export async function render(root, { id }) {
       $('#updated', root).textContent = new Date(ex.updated_at).toLocaleString('ru-RU');
       drawRaw(ex);
       drawRestrictions();
+      preview.refresh();
       toast('Сохранено', 'ok');
     } catch (e) {
       saveBtn.disabled = false;
@@ -233,10 +259,51 @@ export async function render(root, { id }) {
   window.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onUnload);
 
+  // Prompt preview
+  const preview = mountPromptPreview($('#preview', root), () => ({
+    exercise_id: ex.id, preset_id: Number($('#pv-preset', root).value) || undefined, angle: $('#pv-angle', root).value,
+  }));
+  $('#pv-preset', root).addEventListener('change', () => preview.refresh());
+  $('#pv-angle', root).addEventListener('change', () => preview.refresh());
+  preview.refresh();
+
+  // Keyframes: latest per angle × aspect ratio
+  const KF_STATUS = { pending: 'в очереди', generating: 'генерация', review: 'на проверке', approved: 'одобрен', rejected: 'отклонён', failed: 'ошибка' };
+  const drawKeyframes = () => {
+    const seen = new Map();
+    for (const k of [...keyframes].sort((a, b) => (b.status === 'approved') - (a.status === 'approved') || b.id - a.id)) {
+      const key = `${k.angle}:${k.aspect_ratio}`;
+      if (!seen.has(key)) seen.set(key, k);
+    }
+    const list = [...seen.values()];
+    $('#kf', root).innerHTML = list.length ? String(html`<div class="img-grid">${list.map((k) => html`
+      <div class="img-tile">
+        ${k.image_url ? html`<a href="${k.image_url}" target="_blank" rel="noopener"><img src="${k.image_url}" alt="" style="aspect-ratio:${k.aspect_ratio.replace(':', ' / ')}"></a>` : html`<div class="empty small">${KF_STATUS[k.status]}</div>`}
+        <div class="meta">${k.angle === 'front' ? 'спереди' : 'сбоку'} · ${k.aspect_ratio} · <span class="${k.status === 'approved' ? 'badge badge-ok' : ''}">${KF_STATUS[k.status]}</span></div>
+      </div>`)}</div>`) : '<div class="muted small">Кадров нет. Сгенерируйте на странице «Кадры» или загрузите свой.</div>';
+  };
+  $('#own-btn', root).addEventListener('click', () => $('#own-file', root).click());
+  $('#own-file', root).addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const meta = await uploadImage(f, `keyframes/${ex.slug}`);
+      const { keyframe } = await api('/keyframes/upload', { method: 'POST', body: { exercise_id: ex.id, angle: $('#own-angle', root).value, aspect_ratio: $('#own-ar', root).value, image_url: meta.url } });
+      keyframes = keyframes.map((k) => (k.status === 'approved' && k.angle === keyframe.angle && k.aspect_ratio === keyframe.aspect_ratio ? { ...k, status: 'review' } : k));
+      keyframes.unshift(keyframe);
+      drawKeyframes();
+      toast('Кадр загружен и одобрен', 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
   drawMuscles();
   drawRestrictions();
   drawImages();
   drawRaw(ex);
+  drawKeyframes();
 
   return () => {
     window.removeEventListener('keydown', onKey);
