@@ -1,7 +1,8 @@
 // Shared (browser + server): maps requested video params onto a model's capabilities.
 // Unsupported values are replaced by the nearest supported one, with a human-readable note.
 
-const RES_PX = { '360p': 360, '480p': 480, '540p': 540, '720p': 720, '1080p': 1080, '1440p': 1440, '4k': 2160 };
+const RES_PX = { '360p': 360, '480p': 480, '540p': 540, '720p': 720, '768p': 768, '1080p': 1080, '1440p': 1440, '2k': 1440, '4k': 2160 };
+export const ALL_ASPECTS = ['9:16', '1:1', '4:5', '16:9', '3:4'];
 const resPx = (r) => RES_PX[String(r).toLowerCase()] ?? parseInt(r, 10) ?? 720;
 const arValue = (ar) => { const [w, h] = String(ar).split(':').map(Number); return w / h; };
 
@@ -29,8 +30,10 @@ export function resolveParams(req, caps, { withKeyframe = true } = {}) {
   const adj = (field, requested, used, note) => adjustments.push({ field, requested, used, note });
 
   let aspectRatio = req.aspectRatio;
-  if (!caps.aspectRatios.includes(aspectRatio)) {
-    aspectRatio = nearest(caps.aspectRatios, arValue(req.aspectRatio), (v, t) => Math.abs(Math.log(arValue(v) / t)));
+  // Image-to-video models that follow the keyframe's shape accept any keyframe aspect ratio.
+  const aspects = withKeyframe && caps.aspectFromKeyframe ? ALL_ASPECTS : caps.aspectRatios;
+  if (!aspects.includes(aspectRatio)) {
+    aspectRatio = nearest(aspects, arValue(req.aspectRatio), (v, t) => Math.abs(Math.log(arValue(v) / t)));
     adj('aspectRatio', req.aspectRatio, aspectRatio, `нет ${req.aspectRatio} → будет ${aspectRatio}`);
   }
 
@@ -84,11 +87,11 @@ export function estimateVideoCost(caps, params) {
 }
 
 /** Union of values the selected models support — used to build the params panel. */
-export function unionCaps(models) {
+export function unionCaps(models, { withKeyframe = true } = {}) {
   const caps = models.map((m) => m.capabilities);
   const uniq = (arr) => [...new Set(arr)];
   return {
-    aspectRatios: uniq(caps.flatMap((c) => c.aspectRatios)),
+    aspectRatios: uniq(caps.flatMap((c) => (withKeyframe && c.aspectFromKeyframe ? ALL_ASPECTS : c.aspectRatios))),
     resolutions: uniq(caps.flatMap((c) => c.resolutions)).sort((a, b) => resPx(a) - resPx(b)),
     minDuration: Math.min(...caps.map((c) => (c.durations.values ? Math.min(...c.durations.values) : c.durations.min))),
     maxDuration: Math.max(...caps.map((c) => (c.durations.values ? Math.max(...c.durations.values) : c.durations.max))),

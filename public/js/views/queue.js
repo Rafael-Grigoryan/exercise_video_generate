@@ -27,7 +27,7 @@ export async function render(root) {
   const open = new Set(batches.filter((b) => b.status === 'active' || b.status === 'paused').slice(0, 3).map((b) => b.id));
   const jobsByBatch = new Map();
   const providers = [...new Set(['gemini-image', ...models.map((m) => m.queue)])];
-  const providerLabel = { 'gemini-image': 'Кадры (Gemini)', 'gemini-omni': 'Gemini Omni' };
+  const providerLabel = { 'gemini-image': 'Кадры (Gemini)', 'gemini-omni': 'Gemini Omni', 'ai-gateway': 'AI Gateway', fal: 'fal' };
 
   root.innerHTML = String(html`
     <div class="page-head">

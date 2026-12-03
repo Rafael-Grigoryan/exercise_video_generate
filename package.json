@@ -13,8 +13,10 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@ai-sdk/gateway": "^4.0.161",
     "@neondatabase/serverless": "^1.2.2",
     "@vercel/blob": "^2.9.0",
+    "ai": "^7.0.188",
     "fflate": "^0.8.3"
   },
   "devDependencies": {

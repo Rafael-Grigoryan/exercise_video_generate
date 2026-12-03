@@ -5,6 +5,7 @@ import { putFile } from './blob.js';
 import { getVideoModel } from '../../models.config.js';
 import { getAdapter } from './providers/index.js';
 import { ProviderError } from './providers/errors.js';
+import { detectContainer, trackHandlers } from './media.js';
 
 export const TERMINAL = ['done', 'failed', 'canceled'];
 
@@ -49,14 +50,6 @@ export async function checkBatchDone(batchId) {
   return Boolean(row);
 }
 
-function detectContainer(buf) {
-  if (buf.length > 12 && buf.toString('latin1', 4, 8) === 'ftyp') {
-    const brand = buf.toString('latin1', 8, 12);
-    return brand.startsWith('qt') ? 'mov' : 'mp4';
-  }
-  if (buf.length > 4 && buf.readUInt32BE(0) === 0x1a45dfa3) return 'webm';
-  return 'unknown';
-}
 
 /** Downloads the finished video from the provider, stores it in Blob and marks the job done. */
 export async function finalizeJob(job, video) {
@@ -79,6 +72,8 @@ export async function finalizeJob(job, video) {
     } else throw new ProviderError('Провайдер не вернул видео');
 
     const container = detectContainer(buf);
+    const handlers = container === 'mp4' || container === 'mov' ? trackHandlers(buf) : null;
+    const hasAudio = handlers ? handlers.includes('soun') : Boolean(job.has_audio);
     const warnings = [];
     if (container !== 'mp4') warnings.push(`Провайдер вернул контейнер «${container}» (${video.mimeType}), а не MP4`);
     const ext = container === 'webm' ? 'webm' : container === 'mov' ? 'mov' : 'mp4';
@@ -86,11 +81,11 @@ export async function finalizeJob(job, video) {
     const blob = await putFile(`videos/${job.exercise_slug}/${name}.${ext}`, buf, container === 'mp4' ? 'video/mp4' : video.mimeType);
 
     await one(
-      `UPDATE jobs SET status = 'done', video_url = $2, finished_at = now(),
+      `UPDATE jobs SET status = 'done', video_url = $2, finished_at = now(), has_audio = $4,
               gen_time_ms = (extract(epoch FROM now() - submitted_at) * 1000)::int,
               provider_meta = (provider_meta - 'finalizing_at') || $3::jsonb
         WHERE id = $1 RETURNING id`,
-      [job.id, blob.url, JSON.stringify({ container, sizeBytes: buf.length, warnings })]);
+      [job.id, blob.url, JSON.stringify({ container, sizeBytes: buf.length, tracks: handlers, warnings: [...(job.provider_meta?.warnings || []), ...warnings] }), hasAudio]);
   } catch (e) {
     await one(`UPDATE jobs SET provider_meta = provider_meta - 'finalizing_at' WHERE id = $1 RETURNING id`, [job.id]);
     throw e;

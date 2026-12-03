@@ -175,7 +175,7 @@ route('POST', '/batches/:id/:action', async ({ params }) => {
       [`UPDATE batches SET status = 'canceled', finished_at = now() WHERE id = $1 AND status IN ('active', 'paused')`, [id]],
       [`UPDATE keyframes SET status = 'rejected' WHERE batch_id = $1 AND status = 'pending'`, [id]],
     ]);
-    await Promise.allSettled(running.map((j) => getAdapter(getVideoModel(j.model_id)).cancel?.(j.provider_task_id)));
+    await Promise.allSettled(running.map((j) => getAdapter(getVideoModel(j.model_id)).cancel?.(j.provider_task_id, j)));
   } else throw new HttpError(404, 'Неизвестное действие');
   return { batch: await one(`${BATCH_COUNTS} WHERE b.id = $1 GROUP BY b.id`, [id]) };
 });
@@ -223,6 +223,7 @@ route('POST', '/jobs/:id/submit', async ({ params }) => {
   try {
     const r = await adapter.submit({
       model: model.id,
+      modelConfig: model,
       mode: job.mode,
       prompt: job.final_prompt,
       negative: job.provider_meta?.negative || '',
@@ -250,7 +251,7 @@ route('GET', '/jobs/:id/status', async ({ params }) => {
   let job = await getJob(id);
   if (!['submitted', 'processing'].includes(job.status) || !job.provider_task_id) return { job };
   const model = getVideoModel(job.model_id);
-  const st = await getAdapter(model).status(job.provider_task_id);
+  const st = await getAdapter(model).status(job.provider_task_id, job);
   if (st.state === 'done') {
     job = await finalizeJob(job, st.video);
   } else if (st.state === 'failed') {
@@ -270,7 +271,7 @@ route('POST', '/jobs/:id/cancel', async ({ params }) => {
   if (TERMINAL.includes(job.status)) return { job };
   await one(`UPDATE jobs SET status = 'canceled', finished_at = now() WHERE id = $1 RETURNING id`, [job.id]);
   if (job.provider_task_id) {
-    await getAdapter(getVideoModel(job.model_id)).cancel?.(job.provider_task_id).catch(() => {});
+    await getAdapter(getVideoModel(job.model_id)).cancel?.(job.provider_task_id, job).catch(() => {});
   }
   await checkBatchDone(job.batch_id);
   return { job: await getJob(job.id) };

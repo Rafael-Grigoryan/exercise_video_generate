@@ -44,13 +44,18 @@ export async function render(root) {
         <div class="card">
           <h2>Модели</h2>
           <div id="models">${config.videoModels.map((m) => {
-            const price = m.capabilities.pricePerSecondUsd;
-            const p720 = typeof price === 'number' ? price : price['720p'] ?? Object.values(price)[0];
+            const c = m.capabilities;
+            const price = c.pricePerSecondUsd;
+            const prices = typeof price === 'number' ? [price] : Object.values(price);
+            const priceText = prices.length === 1 ? `≈ $${prices[0].toFixed(3)}/с` : `≈ $${Math.min(...prices).toFixed(3)}–${Math.max(...prices).toFixed(3)}/с`;
+            const dur = c.durations.values ? c.durations.values.join('/') : `${c.durations.min}–${c.durations.max}`;
+            const aspects = c.aspectFromKeyframe ? `из кадра — любое, из текста — ${c.aspectRatios.join(', ')}` : c.aspectRatios.join(', ');
+            const audio = c.supportsAudio === false ? 'без звука' : c.supportsNoAudio ? 'звук по выбору' : 'всегда со звуком';
             return html`
             <label class="model-option">
               <input type="checkbox" value="${m.id}" ${form.model_ids.includes(m.id) ? 'checked' : ''}>
               <div><strong>${m.label}</strong> <code class="muted small">${m.id}</code>
-                <small>≈ $${p720.toFixed(3)}/с @720p · ${m.capabilities.aspectRatios.join(', ')} · ${m.capabilities.durations.values ? m.capabilities.durations.values.join('/') : `${m.capabilities.durations.min}–${m.capabilities.durations.max}`} с · ${m.capabilities.supportsLastFrame ? 'первый+последний кадр' : 'только первый кадр'} · ${m.capabilities.supportsNoAudio ? 'можно без звука' : 'всегда со звуком'}</small></div>
+                <small>${priceText} · ${c.resolutions.join('/')} · ${aspects} · ${dur} с · ${c.supportsLastFrame ? 'первый+последний кадр' : 'только первый кадр'} · ${audio}</small></div>
             </label>`;
           })}</div>
         </div>

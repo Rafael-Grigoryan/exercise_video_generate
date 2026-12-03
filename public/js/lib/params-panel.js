@@ -1,9 +1,8 @@
 // Video params panel: quality, aspect ratio, duration, audio, angle — bounded by the selected models'
 // capabilities, with per-model warnings about substituted values. Last choice is remembered.
 import { $, html } from '../ui.js';
-import { resolveParams, unionCaps } from '../shared/params.js';
+import { ALL_ASPECTS, resolveParams, unionCaps } from '../shared/params.js';
 
-const ALL_ASPECTS = ['9:16', '1:1', '4:5', '16:9', '3:4'];
 const STORE_KEY = 'evs.videoParams';
 
 export function loadParams(fallback) {
@@ -20,7 +19,7 @@ export function mountParamsPanel(el, o) {
   let withKeyframe = o.withKeyframe !== false;
 
   function draw() {
-    const u = models.length ? unionCaps(models) : { aspectRatios: ALL_ASPECTS, resolutions: ['720p'], minDuration: 3, maxDuration: 15 };
+    const u = models.length ? unionCaps(models, { withKeyframe }) : { aspectRatios: ALL_ASPECTS, resolutions: ['720p'], minDuration: 3, maxDuration: 15 };
     const aspects = ALL_ASPECTS.filter((a) => u.aspectRatios.includes(a));
     if (!u.resolutions.includes(p.resolution)) p.resolution = u.resolutions.includes('720p') ? '720p' : u.resolutions[0];
     if (!aspects.includes(p.aspectRatio)) p.aspectRatio = aspects[0];
