@@ -16,7 +16,7 @@
    Build Command и Output Directory не трогайте: всё задано в `vercel.json` (статика из `public/`, одна функция `api/index.js`).
 2. **Neon Postgres.** В проекте: *Storage → Create Database → Neon (Serverless Postgres)* → регион ближе к региону
    функций (по умолчанию `iad1`, Washington) → бесплатный план → *Connect Project* для всех окружений.
-   Vercel добавит `DATABASE_URL` (и другие `PG*`/`POSTGRES_*` переменные — они не нужны, но и не мешают).
+   Vercel добавит `DATABASE_URL` (с префиксом `STORAGE_` тоже подойдёт; и другие `PG*`/`POSTGRES_*` переменные — они не нужны, но и не мешают).
 3. **Vercel Blob.** *Storage → Create → Blob* → имя, например `exercise-videos` → доступ **Public** → *Connect Project*,
    при подключении отметьте **Add a read-write token env var to this connection**. Без этой галочки Vercel не добавит
    `BLOB_READ_WRITE_TOKEN`, и загрузка картинок и сохранение видео работать не будут. Файлы получают длинные случайные
@@ -43,7 +43,8 @@
    | `AI_GATEWAY_API_KEY` | MiniMax H3 через Vercel AI Gateway |
    | `FAL_KEY` | Kling 4.0 Flash через fal.ai |
 
-6. **Миграции** (один раз и после каждого изменения схемы), с локальной машины:
+6. **Миграции** применяются сами при каждой production-сборке (`buildCommand` в `vercel.json`); если миграция
+   упала, деплой не состоится. Preview-сборки базу не трогают. Вручную, с локальной машины:
    ```bash
    npm i -g vercel
    vercel link                    # выбрать проект
@@ -87,8 +88,7 @@ Blob при этом всё равно нужен настоящий (`BLOB_READ
 ## Деплой
 
 `git push` в ветку, подключённую к Vercel (production — ветка по умолчанию, остальные — preview), или `vercel --prod`.
-Если в коммите есть новая миграция в `db/migrations/`, выполните `npm run migrate` (preview и production по
-умолчанию смотрят в одну БД Neon — миграции только добавляют, поэтому это безопасно).
+Новые миграции из `db/migrations/` применяются при production-сборке автоматически; preview-сборки их пропускают.
 
 ## Архитектура
 

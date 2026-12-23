@@ -1,11 +1,12 @@
 // Database access. Production: Neon serverless driver over HTTP.
 // Local development/testing: set DB_DRIVER=pg to use a plain Postgres (needs devDependency `pg`).
 import { HttpError } from './http.js';
+import { findDatabaseUrl } from './db-url.js';
 
 let implPromise;
 
 function databaseUrl() {
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const url = findDatabaseUrl();
   if (!url) throw new HttpError(500, 'Не задана переменная окружения DATABASE_URL');
   return url;
 }

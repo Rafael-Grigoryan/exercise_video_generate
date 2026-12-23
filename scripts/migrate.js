@@ -1,11 +1,18 @@
 // Applies db/migrations/*.sql in order, once each (tracked in schema_migrations).
 // Usage: npm run migrate   (reads DATABASE_URL from env / .env.local)
+// Also the Vercel build command: there it runs for production only, so previews never touch the schema.
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findDatabaseUrl } from '../api/_lib/db-url.js';
+
+if (process.env.VERCEL && process.env.VERCEL_ENV !== 'production') {
+  console.log('Не production-сборка: миграции пропущены');
+  process.exit(0);
+}
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
-const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const url = findDatabaseUrl();
 if (!url) {
   console.error('DATABASE_URL не задан. Выполните `vercel env pull .env.local` или задайте переменную.');
   process.exit(1);
