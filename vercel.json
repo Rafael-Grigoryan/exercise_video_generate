@@ -3,8 +3,9 @@
   "framework": null,
   "outputDirectory": "public",
   "functions": {
-    "api/[...path].js": { "maxDuration": 300 }
+    "api/index.js": { "maxDuration": 300 }
   },
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
   "headers": [
     {
       "source": "/(.*)",

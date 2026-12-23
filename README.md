@@ -13,13 +13,14 @@
 ## Настройка в Vercel
 
 1. **Проект.** [vercel.com/new](https://vercel.com/new) → импортируйте репозиторий. Framework Preset: *Other*,
-   Build Command и Output Directory не трогайте: всё задано в `vercel.json` (статика из `public/`, одна функция `api/[...path].js`).
+   Build Command и Output Directory не трогайте: всё задано в `vercel.json` (статика из `public/`, одна функция `api/index.js`).
 2. **Neon Postgres.** В проекте: *Storage → Create Database → Neon (Serverless Postgres)* → регион ближе к региону
    функций (по умолчанию `iad1`, Washington) → бесплатный план → *Connect Project* для всех окружений.
    Vercel добавит `DATABASE_URL` (и другие `PG*`/`POSTGRES_*` переменные — они не нужны, но и не мешают).
-3. **Vercel Blob.** *Storage → Create → Blob* → имя, например `exercise-videos` → *Connect Project*.
-   Vercel добавит `BLOB_READ_WRITE_TOKEN`. Хранилище публичное по ссылке: файлы получают длинные случайные URL,
-   видео и картинки браузер грузит напрямую из Blob.
+3. **Vercel Blob.** *Storage → Create → Blob* → имя, например `exercise-videos` → доступ **Public** → *Connect Project*,
+   при подключении отметьте **Add a read-write token env var to this connection**. Без этой галочки Vercel не добавит
+   `BLOB_READ_WRITE_TOKEN`, и загрузка картинок и сохранение видео работать не будут. Файлы получают длинные случайные
+   URL, видео и картинки браузер грузит напрямую из Blob.
 4. **Ключи провайдеров:**
    - `GEMINI_API_KEY` — [Google AI Studio](https://aistudio.google.com/apikey). Для работы с Omni лучше
      платный тариф: на бесплатном interaction для нативных правок хранится 1 день вместо 55.
@@ -34,8 +35,8 @@
    | `APP_PASSWORD` | пароль входа |
    | `SESSION_SECRET` | секрет подписи cookie, ≥ 32 символов (`openssl rand -hex 32`) |
    | `DATABASE_URL` | Neon (добавляется автоматически) |
-   | `BLOB_READ_WRITE_TOKEN` | Blob (добавляется автоматически) |
-   | `MAX_DAILY_SPEND_USD` | лимит оценочных расходов за скользящие 24 часа (кадры + видео) |
+   | `BLOB_READ_WRITE_TOKEN` | Blob (добавляется, если при подключении отмечена галочка read-write token) |
+   | `MAX_DAILY_SPEND_USD` | лимит оценочных расходов за скользящие 24 часа (кадры + видео); **не задан — лимита нет** |
    | `GEMINI_API_KEY` | Gemini API: ключевые кадры (Nano Banana) и видео Gemini Omni |
    | `GEMINI_IMAGE_MODEL` | необязательно: другая модель кадров (по умолчанию `gemini-nano-banana-2.1`) |
    | `OMNI_BACKGROUND` | необязательно: `false` — синхронные вызовы Omni вместо фонового режима |
@@ -91,7 +92,8 @@ Blob при этом всё равно нужен настоящий (`BLOB_READ
 
 ## Архитектура
 
-- **Одна функция `api/[...path].js`** обслуживает все `/api/*` (на Hobby ограничено число функций в деплое);
+- **Одна функция `api/index.js`** обслуживает все `/api/*` через rewrite в `vercel.json` (на Hobby ограничено число
+  функций в деплое; имя `[...path].js` без Next.js ловит только один сегмент пути);
   маршруты регистрируются в `api/_lib/routes/*`. `maxDuration: 300`.
 - **Авторизация:** один пароль → подписанная HttpOnly cookie (HMAC-SHA256, 30 дней). Смена `APP_PASSWORD`
   разлогинивает все сессии. Все эндпоинты, кроме входа, проверяют cookie. Изменяющие запросы принимают только
@@ -102,7 +104,7 @@ Blob при этом всё равно нужен настоящий (`BLOB_READ
   `public/vendor/` командой `npm run vendor` (нужно только после обновления этих пакетов).
 
 ```
-api/[...path].js        единая функция-роутер
+api/index.js            единая функция-роутер
 api/_lib/               db, auth, blob, router, importer, routes/
 db/migrations/          SQL-миграции
 public/                 index.html, css/, js/ (app.js, views/, lib/), vendor/
